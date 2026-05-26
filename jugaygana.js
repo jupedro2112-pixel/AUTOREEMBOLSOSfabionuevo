@@ -573,8 +573,50 @@ async function creditUserBalance(username, amount) {
   const ok = await ensureSession();
   if (!ok) return { success: false, error: 'No hay sesión válida' };
 
-  const userInfo = await getUserInfoByName(username);
-  if (!userInfo) return { success: false, error: 'Usuario no encontrado' };
+  let userInfo = await getUserInfoByName(username);
+
+  // Si no existe en jugaygana, crearlo. Mismo patrón que depositToUser:
+  // un usuario que ganó en la ruleta puede no haber depositado todavía,
+  // así que no existe en la plataforma. Sin esto el credit falla y el
+  // premio queda como credit_failed → "PREMIO PENDIENTE" en el modal.
+  if (!userInfo) {
+    console.log(`👤 [credit] Usuario no encontrado, creando: ${username}`);
+    let createSuccess = false;
+    let createError = '';
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      console.log(`🔄 [credit] Intento ${attempt}/3 de crear usuario: ${username}`);
+      const createResult = await createPlatformUser({
+        username,
+        password: 'asd123',
+        userrole: 'player',
+        currency: 'ARS'
+      });
+      if (createResult.success) {
+        createSuccess = true;
+        console.log(`✅ [credit] Usuario creado en intento ${attempt}`);
+        break;
+      }
+      createError = typeof createResult.error === 'string'
+        ? createResult.error
+        : (createResult.error?.message || JSON.stringify(createResult.error) || 'Error desconocido');
+      console.log(`❌ [credit] Intento ${attempt} falló: ${createError}`);
+      if (attempt < 3) await new Promise(r => setTimeout(r, 2000 * attempt));
+    }
+    if (createSuccess) {
+      for (let waitAttempt = 1; waitAttempt <= 5; waitAttempt++) {
+        await new Promise(r => setTimeout(r, 1500));
+        userInfo = await getUserInfoByName(username);
+        if (userInfo) {
+          console.log(`✅ [credit] Usuario disponible tras ${waitAttempt} intento(s) de espera`);
+          break;
+        }
+      }
+    }
+    if (!userInfo) {
+      console.error(`❌ [credit] No se pudo crear o encontrar el usuario tras múltiples intentos`);
+      return { success: false, error: `No se pudo crear el usuario: ${createError || 'no disponible tras crear'}` };
+    }
+  }
 
   try {
     const amountCents = Math.round(parseFloat(amount) * 100);
