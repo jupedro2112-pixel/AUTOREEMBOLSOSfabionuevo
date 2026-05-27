@@ -20524,6 +20524,65 @@ app.get('/api/admin/roulette/history', authMiddleware, adminMiddleware, async (r
   }
 });
 
+// GET /api/admin/roulette/credit-errors-summary — agrupa los credit_failed
+// recientes por TIPO de error para diagnosticar si el problema es
+// generalizado (ej. IP bloqueada por Jugaygana, sesión vencida) o aislado
+// (ej. un user puntual que no pudo crearse).
+app.get('/api/admin/roulette/credit-errors-summary', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const hours = Math.max(1, Math.min(720, Number(req.query.hours) || 72));
+    const since = new Date(Date.now() - hours * 3600 * 1000);
+    const fails = await DailyRouletteSpin.find({
+      status: 'credit_failed',
+      spunAt: { $gte: since }
+    }).select('creditError prizeARS username spunAt creditAttempts').lean();
+
+    // Buckets por categoría. La clasificación es heurística sobre el
+    // string de error de jugaygana.creditUserBalance — si cambian esos
+    // mensajes hay que actualizar también esto.
+    const buckets = {
+      ip_blocked:     { label: '🚫 IP Bloqueada por Jugaygana (HTML)', count: 0, totalARS: 0, examples: [] },
+      session_invalid:{ label: '🔑 Sesión inválida / no renovable', count: 0, totalARS: 0, examples: [] },
+      user_create:    { label: '👤 No se pudo crear el usuario en Jugaygana', count: 0, totalARS: 0, examples: [] },
+      user_missing:   { label: '🔍 Usuario no encontrado tras renovar sesión', count: 0, totalARS: 0, examples: [] },
+      timeout:        { label: '⏱️ Timeout / red', count: 0, totalARS: 0, examples: [] },
+      other:          { label: '❓ Otros', count: 0, totalARS: 0, examples: [] }
+    };
+
+    for (const f of fails) {
+      const err = String(f.creditError || '').toLowerCase();
+      let key = 'other';
+      if (err.includes('ip bloqueada') || err.includes('html')) key = 'ip_blocked';
+      else if (err.includes('sesión') || err.includes('sesion') || err.includes('session') || err.includes('renovar')) key = 'session_invalid';
+      else if (err.includes('no se pudo crear') || err.includes('crear el usuario')) key = 'user_create';
+      else if (err.includes('usuario no encontrado')) key = 'user_missing';
+      else if (err.includes('timeout') || err.includes('econn') || err.includes('etimedout')) key = 'timeout';
+
+      buckets[key].count++;
+      buckets[key].totalARS += Number(f.prizeARS) || 0;
+      if (buckets[key].examples.length < 3) {
+        buckets[key].examples.push({
+          username: f.username,
+          prizeARS: f.prizeARS,
+          spunAt: f.spunAt,
+          attempts: f.creditAttempts || 0,
+          error: String(f.creditError || '').slice(0, 200)
+        });
+      }
+    }
+
+    const totals = {
+      count: fails.length,
+      totalARS: fails.reduce((s, f) => s + (Number(f.prizeARS) || 0), 0)
+    };
+
+    res.json({ success: true, hours, totals, buckets });
+  } catch (err) {
+    logger.error(`/api/admin/roulette/credit-errors-summary: ${err.message}`);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
 // POST /api/admin/roulette/:id/retry-credit — reintentar acreditar un
 // spin que quedó en credit_failed.
 app.post('/api/admin/roulette/:id/retry-credit', authMiddleware, superAdminMiddleware, async (req, res) => {

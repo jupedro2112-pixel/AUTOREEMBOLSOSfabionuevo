@@ -2768,12 +2768,15 @@ async function loadRouletteAdmin() {
     // Cargar budget en paralelo (no bloqueante).
     loadRouletteBudget();
     try {
-        const [statsResp, historyResp] = await Promise.all([
+        const [statsResp, historyResp, errorsResp] = await Promise.all([
             authFetch('/api/admin/roulette/stats?days=' + days),
-            authFetch('/api/admin/roulette/history?pageSize=100')
+            authFetch('/api/admin/roulette/history?pageSize=100'),
+            authFetch('/api/admin/roulette/credit-errors-summary?hours=72')
         ]);
         const stats = await statsResp.json();
         const history = await historyResp.json();
+        let errorsSummary = null;
+        try { errorsSummary = await errorsResp.json(); } catch (_) { /* no-op */ }
         if (!statsResp.ok || !stats.success) {
             body.innerHTML = '<div style="color:#ff8080;text-align:center;padding:14px;">' + escapeHtml(stats.error || 'Error') + '</div>';
             return;
@@ -2791,6 +2794,45 @@ async function loadRouletteAdmin() {
         html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,215,0,0.35);border-radius:10px;padding:11px;text-align:center;"><div style="color:#aaa;font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">$ Regalado</div><div style="color:#ffd700;font-size:22px;font-weight:900;margin-top:2px;">' + fmtMoney(t.givenTotal) + '</div></div>';
         if (t.pendingTotal > 0) html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,128,128,0.35);border-radius:10px;padding:11px;text-align:center;"><div style="color:#aaa;font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">$ Pendiente</div><div style="color:#ff8080;font-size:22px;font-weight:900;margin-top:2px;">' + fmtMoney(t.pendingTotal) + '</div><div style="color:#888;font-size:10px;">credit fallido</div></div>';
         html += '</div>';
+
+        // === Diagnostico: tipos de error de acreditacion (ultimas 72h) ===
+        // Si hay credit_failed, mostrar AGRUPADO por tipo para identificar
+        // rápido si es IP bloqueada (Jugaygana banneo nuestro backend),
+        // sesión vencida, user creation, etc. Es el insumo para decidir
+        // qué arreglar.
+        if (errorsSummary && errorsSummary.success && errorsSummary.totals && errorsSummary.totals.count > 0) {
+            const tot = errorsSummary.totals;
+            html += '<div style="background:rgba(255,80,80,0.05);border:1.5px solid rgba(255,80,80,0.40);border-radius:11px;padding:12px 14px;margin-bottom:14px;">';
+            html += '<div style="color:#ff8080;font-weight:900;font-size:13px;letter-spacing:0.5px;margin-bottom:6px;">🔬 Diagnóstico de pendientes — últimas ' + errorsSummary.hours + 'h</div>';
+            html += '<div style="color:#ddd;font-size:11.5px;margin-bottom:10px;">Total fallidos: <strong style="color:#fff;">' + fmtNum(tot.count) + '</strong> giros · <strong style="color:#ff8080;">' + fmtMoney(tot.totalARS) + '</strong> sin acreditar</div>';
+            html += '<div style="display:flex;flex-direction:column;gap:6px;">';
+            const ordered = Object.entries(errorsSummary.buckets || {}).sort((a, b) => b[1].count - a[1].count);
+            for (const [key, b] of ordered) {
+                if (!b.count) continue;
+                const pct = tot.count ? Math.round((b.count / tot.count) * 100) : 0;
+                html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:8px 12px;">';
+                html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">';
+                html += '<div style="color:#fff;font-weight:800;font-size:12px;">' + escapeHtml(b.label) + '</div>';
+                html += '<div style="color:#ffaa66;font-size:11.5px;font-weight:800;">' + fmtNum(b.count) + ' fallos (' + pct + '%) · ' + fmtMoney(b.totalARS) + '</div>';
+                html += '</div>';
+                if (b.examples && b.examples.length) {
+                    html += '<div style="color:#aaa;font-size:10px;font-family:monospace;margin-top:4px;padding-left:6px;border-left:2px solid rgba(255,255,255,0.10);">';
+                    for (const ex of b.examples) {
+                        html += '<div>@' + escapeHtml(ex.username || '?') + ' · ' + fmtMoney(ex.prizeARS) + ' · "' + escapeHtml(ex.error) + '"</div>';
+                    }
+                    html += '</div>';
+                }
+                html += '</div>';
+            }
+            html += '</div>';
+            html += '<div style="color:#888;font-size:10.5px;margin-top:8px;line-height:1.5;">'
+                 +  '<strong style="color:#bbb;">¿Qué hago?</strong> '
+                 +  '<span style="color:#ff8080;">IP Bloqueada</span> → Jugaygana banneó la IP saliente de Render. Solución: rotar IP/proxy o pedir whitelist. '
+                 +  '<span style="color:#ffaa66;">Sesión inválida</span> → el JWT con Jugaygana se cae mucho — revisar credenciales o intervalo de refresh. '
+                 +  '<span style="color:#9ad0ff;">User creation</span> → la creación automática de usuarios en Jugaygana falla (timeout o validación).'
+                 +  '</div>';
+            html += '</div>';
+        }
 
         // === Por día ===
         if ((stats.byDay || []).length > 0) {
@@ -2864,11 +2906,18 @@ async function loadRouletteAdmin() {
                     html += escapeHtml(String(it.creditTxId).slice(0, 18));
                 } else if (it.status === 'credit_failed') {
                     html += '<button onclick="retryRouletteCredit(\'' + escapeJsArg(it.id) + '\')" style="background:rgba(0,212,255,0.10);color:#00d4ff;border:1px solid rgba(0,212,255,0.40);padding:3px 8px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;">🔁 Reintentar</button>';
+                    if (it.creditAttempts) html += '<span style="color:#888;font-size:9.5px;margin-left:6px;">' + Number(it.creditAttempts) + ' intento(s)</span>';
                 } else {
                     html += '—';
                 }
                 html += '</td>';
                 html += '</tr>';
+                // Si fallo la acreditacion, mostrar el creditError debajo (full
+                // width). Crucial para diagnosticar si es IP Bloqueada (HTML),
+                // sesion vencida, user creation, etc.
+                if (it.status === 'credit_failed' && it.creditError) {
+                    html += '<tr style="background:rgba(255,80,80,0.04);"><td colspan="5" style="padding:4px 10px 8px 12px;color:#ff9999;font-size:10.5px;font-family:monospace;border-bottom:1px solid rgba(255,80,80,0.10);">↳ <strong>error:</strong> ' + escapeHtml(it.creditError) + '</td></tr>';
+                }
             }
             html += '</tbody></table></div>';
         }
