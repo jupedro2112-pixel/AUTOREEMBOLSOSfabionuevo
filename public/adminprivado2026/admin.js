@@ -29066,7 +29066,25 @@ function renderFraudBlockedFiltered() {
         const when = isFraud
             ? (u.fraudBlockedAt ? formatDate(u.fraudBlockedAt) : '—')
             : (u.bonusBlockedAt ? formatDate(u.bonusBlockedAt) : '—');
-        const ipLine = u.fraudBlockedIp ? '<div style="color:#888;font-size:10.5px;">IP: <code style="background:rgba(255,255,255,0.06);padding:1px 5px;border-radius:3px;color:#fff;">' + escapeHtml(u.fraudBlockedIp) + '</code></div>' : '';
+
+        // Identificación del dispositivo (la IP queda como dato secundario,
+        // solo informativo — el criterio real es deviceId + fingerprint).
+        const fpFull = u.deviceFingerprint || '';
+        const didFull = u.deviceId || '';
+        const fpShort = fpFull ? fpFull.slice(0, 14) + '…' : '—';
+        const didShort = didFull ? didFull.slice(0, 14) + '…' : '—';
+        const shared = Number(u.sharedAccounts || 1);
+        const sharedBadge = shared > 1
+            ? '<span style="background:rgba(255,80,80,0.18);color:#ff9999;border:1px solid rgba(255,80,80,0.55);padding:2px 7px;border-radius:5px;font-size:10px;font-weight:900;margin-left:6px;">⚠️ ' + shared + ' cuentas en este celular</span>'
+            : '<span style="background:rgba(0,200,150,0.12);color:#aaffd9;border:1px solid rgba(0,200,150,0.40);padding:2px 7px;border-radius:5px;font-size:10px;font-weight:800;margin-left:6px;">✓ única cuenta</span>';
+
+        const deviceLine = '<div style="color:#aaa;font-size:10.5px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px;">'
+            + '<span>📱 Huella: <code title="' + escapeHtml(fpFull) + '" style="background:rgba(255,255,255,0.06);padding:1px 5px;border-radius:3px;color:#fff;">' + escapeHtml(fpShort) + '</code></span>'
+            + '<span>🔑 DeviceId: <code title="' + escapeHtml(didFull) + '" style="background:rgba(255,255,255,0.06);padding:1px 5px;border-radius:3px;color:#fff;">' + escapeHtml(didShort) + '</code></span>'
+            + sharedBadge
+            + '</div>';
+        const ipLine = u.fraudBlockedIp ? '<div style="color:#666;font-size:10px;margin-top:2px;">IP (sólo referencia): <code style="background:rgba(255,255,255,0.04);padding:1px 4px;border-radius:3px;color:#aaa;">' + escapeHtml(u.fraudBlockedIp) + '</code></div>' : '';
+
         h += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px 14px;margin-bottom:10px;">';
         h += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">';
         h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">';
@@ -29075,8 +29093,14 @@ function renderFraudBlockedFiltered() {
         h += '<span style="color:#888;font-size:11px;">' + escapeHtml(when) + '</span>';
         h += '</div>';
         h += '<div style="display:flex;gap:6px;flex-wrap:wrap;">';
+        if (fpFull || didFull) {
+            h += '<button type="button" onclick="fraudShowDeviceRelated(\'' + escapeHtml(u.id) + '\',\'' + escapeHtml(u.username) + '\')" style="background:rgba(100,180,255,0.15);color:#9ad0ff;border:1.5px solid rgba(100,180,255,0.55);padding:6px 12px;border-radius:6px;font-weight:900;font-size:11px;cursor:pointer;">🔍 Ver celular</button>';
+        }
+        if ((fpFull || didFull) && (isFraud || isBonus)) {
+            h += '<button type="button" onclick="fraudUnblockDevice(\'' + escapeHtml(u.id) + '\',\'' + escapeHtml(u.username) + '\')" style="background:linear-gradient(135deg,#1a4d7a,#3a9fd6);color:#fff;border:none;padding:6px 12px;border-radius:6px;font-weight:900;font-size:11px;cursor:pointer;">📱 Desbloquear este celular</button>';
+        }
         if (isFraud || isBonus) {
-            h += '<button type="button" onclick="fraudUnblockUser(\'' + escapeHtml(u.id) + '\',\'' + escapeHtml(u.username) + '\')" style="background:linear-gradient(135deg,#00c896 0%,#008f6c 100%);color:#000;border:none;padding:6px 12px;border-radius:6px;font-weight:900;font-size:11px;cursor:pointer;">✅ Desbloquear todo</button>';
+            h += '<button type="button" onclick="fraudUnblockUser(\'' + escapeHtml(u.id) + '\',\'' + escapeHtml(u.username) + '\')" style="background:linear-gradient(135deg,#00c896 0%,#008f6c 100%);color:#000;border:none;padding:6px 12px;border-radius:6px;font-weight:900;font-size:11px;cursor:pointer;">✅ Solo este user</button>';
         }
         if (isFraud) {
             h += '<button type="button" onclick="fraudBonusRestrictUser(\'' + escapeHtml(u.id) + '\',\'' + escapeHtml(u.username) + '\')" style="background:rgba(255,170,102,0.18);color:#ffaa66;border:1.5px solid rgba(255,170,102,0.55);padding:6px 12px;border-radius:6px;font-weight:900;font-size:11px;cursor:pointer;">⚠️ Solo bono/códigos OFF</button>';
@@ -29084,6 +29108,7 @@ function renderFraudBlockedFiltered() {
         h += '</div>';
         h += '</div>';
         h += '<div style="color:#aaa;font-size:12px;font-style:italic;margin-bottom:4px;">"' + escapeHtml(reason) + '"</div>';
+        h += deviceLine;
         h += ipLine;
         h += '</div>';
     }
@@ -29131,8 +29156,10 @@ async function unblockAllFraudBonusOff() {
 window.unblockAllFraudBonusOff = unblockAllFraudBonusOff;
 
 async function unblockIpFraud() {
-    const txt = `Vas a desbloquear a los usuarios que quedaron bloqueados por el viejo detector de "IP duplicada" (falsos positivos de Cloudflare).\n\n` +
-                `Los marcados también por dispositivo duplicado NO se tocan.\n\n¿Confirmás?`;
+    // LEGACY: limpiaba falsos positivos del viejo detector de "IP duplicada"
+    // (ya deshabilitado). Lo dejamos por si quedan registros viejos en DB.
+    const txt = `[LEGACY] Vas a desbloquear a los usuarios que quedaron bloqueados por el viejo detector de "IP duplicada" (falsos positivos de Cloudflare).\n\n` +
+                `El bloqueo actual es por DISPOSITIVO, no por IP. Este botón solo limpia bloqueos viejos.\n\n¿Confirmás?`;
     if (!confirm(txt)) return;
     try {
         const r = await authFetch('/api/admin/fraud-blocked/unblock-ip', { method: 'POST' });
@@ -29145,6 +29172,116 @@ async function unblockIpFraud() {
     }
 }
 window.unblockIpFraud = unblockIpFraud;
+
+// Muestra TODAS las cuentas atadas al mismo celular (por deviceFingerprint
+// y por deviceId). El admin lo usa para ver si el bloqueo es justo (misma
+// persona con varias cuentas) o si hay falsos positivos (ej: dos personas
+// reales que comparten un celular).
+async function fraudShowDeviceRelated(userId, username) {
+    try {
+        const r = await authFetch('/api/admin/users/' + encodeURIComponent(userId) + '/device-related');
+        const d = await r.json();
+        if (!r.ok || !d.success) { showToast(d.error || 'No se pudo cargar el celular', 'error'); return; }
+        _renderDeviceRelatedModal(username, d);
+    } catch (e) {
+        showToast('Error de conexión', 'error');
+    }
+}
+window.fraudShowDeviceRelated = fraudShowDeviceRelated;
+
+function _renderDeviceRelatedModal(username, data) {
+    const old = document.getElementById('deviceRelatedModal');
+    if (old) old.remove();
+
+    const fp = (data.target && data.target.deviceFingerprint) || '';
+    const did = (data.target && data.target.deviceId) || '';
+    const sameFp = data.sameFingerprint || [];
+    const sameDid = data.sameDeviceId || [];
+
+    function row(u, tag) {
+        const stat = u.fraudBlocked
+            ? '<span style="background:rgba(255,80,80,0.18);color:#ff8080;border:1px solid rgba(255,80,80,0.50);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:900;">🚫 BLOQUEADO</span>'
+            : (u.bonusBlocked
+                ? '<span style="background:rgba(255,170,102,0.18);color:#ffaa66;border:1px solid rgba(255,170,102,0.50);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:900;">⚠️ BONO OFF</span>'
+                : '<span style="background:rgba(0,200,150,0.15);color:#aaffd9;border:1px solid rgba(0,200,150,0.50);padding:1px 6px;border-radius:4px;font-size:10px;font-weight:900;">✓ OK</span>');
+        const when = u.createdAt ? formatDate(u.createdAt) : '—';
+        const last = u.lastLogin ? formatDate(u.lastLogin) : '—';
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,0.06);">'
+             + '<div style="display:flex;flex-direction:column;gap:2px;">'
+             +   '<span style="color:#fff;font-weight:800;font-size:12.5px;">@' + escapeHtml(u.username) + ' <span style="color:#888;font-size:10px;font-weight:600;">[' + tag + ']</span></span>'
+             +   '<span style="color:#888;font-size:10.5px;">creada: ' + escapeHtml(when) + ' · último login: ' + escapeHtml(last) + '</span>'
+             +   (u.fraudReason ? '<span style="color:#bbb;font-size:10.5px;font-style:italic;">"' + escapeHtml(String(u.fraudReason).slice(0, 120)) + '"</span>' : '')
+             + '</div>'
+             + stat
+             + '</div>';
+    }
+
+    let body = '';
+    body += '<div style="background:rgba(0,0,0,0.40);border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:10px 14px;margin-bottom:14px;color:#ddd;font-size:11.5px;line-height:1.6;">'
+          + '<div style="color:#fff;font-weight:800;margin-bottom:4px;">📱 Dispositivo de @' + escapeHtml(username) + '</div>'
+          + '<div>Huella (fingerprint): <code style="background:rgba(255,255,255,0.06);padding:1px 5px;border-radius:3px;color:#fff;">' + (fp ? escapeHtml(fp) : '<span style="color:#888;">— sin registro</span>') + '</code></div>'
+          + '<div>DeviceId (login): <code style="background:rgba(255,255,255,0.06);padding:1px 5px;border-radius:3px;color:#fff;">' + (did ? escapeHtml(did) : '<span style="color:#888;">— sin registro</span>') + '</code></div>'
+          + '</div>';
+
+    body += '<div style="color:#fff;font-weight:800;font-size:12.5px;margin-bottom:6px;">🔁 Otras cuentas con la MISMA huella del navegador (' + sameFp.length + ')</div>';
+    body += '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:8px;margin-bottom:14px;">';
+    body += sameFp.length ? sameFp.map(u => row(u, 'huella')).join('') : '<div style="padding:10px;color:#888;font-size:11.5px;text-align:center;">— ninguna —</div>';
+    body += '</div>';
+
+    body += '<div style="color:#fff;font-weight:800;font-size:12.5px;margin-bottom:6px;">🔐 Otras cuentas que iniciaron LOGIN en este DeviceId (' + sameDid.length + ')</div>';
+    body += '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:8px;margin-bottom:14px;">';
+    body += sameDid.length ? sameDid.map(u => row(u, 'login')).join('') : '<div style="padding:10px;color:#888;font-size:11.5px;text-align:center;">— ninguna —</div>';
+    body += '</div>';
+
+    const totalOthers = sameFp.length + sameDid.length;
+    body += '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">';
+    if (totalOthers > 0 || fp || did) {
+        body += '<button type="button" onclick="fraudUnblockDevice(\'' + escapeHtml(data.target.id) + '\',\'' + escapeHtml(username) + '\')" style="background:linear-gradient(135deg,#1a4d7a,#3a9fd6);color:#fff;border:none;padding:8px 14px;border-radius:7px;font-weight:900;font-size:12px;cursor:pointer;">📱 Desbloquear TODO el celular</button>';
+    }
+    body += '<button type="button" onclick="document.getElementById(\'deviceRelatedModal\').remove();" style="background:rgba(255,255,255,0.10);color:#fff;border:1px solid rgba(255,255,255,0.20);padding:8px 14px;border-radius:7px;font-weight:800;font-size:12px;cursor:pointer;">Cerrar</button>';
+    body += '</div>';
+
+    const overlay = document.createElement('div');
+    overlay.id = 'deviceRelatedModal';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:99999;display:flex;align-items:flex-start;justify-content:center;padding:30px 16px;overflow:auto;';
+    overlay.innerHTML = '<div style="background:#13161c;border:1px solid rgba(255,255,255,0.10);border-radius:12px;padding:18px 20px;max-width:680px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,0.6);">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">'
+        +   '<div style="color:#fff;font-weight:900;font-size:15px;">🔍 Cuentas del mismo celular</div>'
+        +   '<button type="button" onclick="document.getElementById(\'deviceRelatedModal\').remove();" style="background:transparent;border:none;color:#aaa;font-size:18px;cursor:pointer;">✕</button>'
+        + '</div>'
+        + body
+        + '</div>';
+    overlay.addEventListener('click', (ev) => { if (ev.target === overlay) overlay.remove(); });
+    document.body.appendChild(overlay);
+}
+
+async function fraudUnblockDevice(userId, username) {
+    const txt = 'Vas a desbloquear a TODAS las cuentas atadas al mismo celular que "' + username + '" '
+              + '(misma huella del navegador o mismo deviceId de login).\n\n'
+              + 'Cada cuenta recibe el push de aviso "no cambies de accesos".\n\n¿Confirmás?';
+    if (!confirm(txt)) return;
+    try {
+        const r = await authFetch('/api/admin/fraud-blocked/unblock-device', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId })
+        });
+        const d = await r.json();
+        if (!r.ok || !d.success) { showToast(d.error || 'Error al desbloquear', 'error'); return; }
+        const detail = d.users && d.users.length ? '\n· ' + d.users.join('\n· ') : '';
+        showToast('✅ ' + (d.message || 'Desbloqueado'), 'success');
+        if (detail) {
+            // Aviso silencioso por consola para auditoría rápida.
+            console.log('[unblock-device] desbloqueados:' + detail);
+        }
+        const modal = document.getElementById('deviceRelatedModal');
+        if (modal) modal.remove();
+        loadFraudBlocked();
+    } catch (e) {
+        showToast('Error de conexión', 'error');
+    }
+}
+window.fraudUnblockDevice = fraudUnblockDevice;
 
 async function fraudUnblockUser(userId, username) {
     if (!confirm('Desbloquear COMPLETAMENTE a "' + username + '"?\n\nEl user va a poder loguear y reclamar todo de nuevo (bono + códigos).')) return;

@@ -34050,19 +34050,235 @@ app.post('/api/user/dismiss-unblock-notice', authMiddleware, async (req, res) =>
 // PANEL DE BLOQUEOS POR FRAUDE — listar / desbloquear / soft-restrict
 // ============================================
 // Lista todos los users con fraudBlocked=true. Trae los últimos 200,
-// ordenados por fecha de bloqueo (más recientes arriba).
+// ordenados por fecha de bloqueo (más recientes arriba). Devuelve también
+// info del dispositivo (deviceFingerprint + deviceId via DeviceAccount) y
+// cuenta cuántas OTRAS cuentas comparten ese celular — el admin lo usa
+// para decidir si el bloqueo es justo (ej: misma persona con N cuentas) o
+// un falso positivo (ej: dos personas reales compartiendo un dispositivo).
 app.get('/api/admin/fraud-blocked', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const list = await User.find({
       $or: [{ fraudBlocked: true }, { bonusBlocked: true }]
     })
-      .select('id username fraudBlocked fraudReason fraudBlockedAt fraudBlockedIp bonusBlocked bonusBlockedAt bonusBlockedReason createdAt')
+      .select('id username fraudBlocked fraudReason fraudBlockedAt fraudBlockedIp bonusBlocked bonusBlockedAt bonusBlockedReason createdAt deviceFingerprint deviceFingerprintAt')
       .sort({ fraudBlockedAt: -1, bonusBlockedAt: -1 })
       .limit(200)
       .lean();
-    res.json({ success: true, count: list.length, items: list });
+
+    // Para cada user enriquecemos: deviceId (vía DeviceAccount por username)
+    // + cantidad de otras cuentas que comparten dispositivo. Lo hacemos en
+    // 2 queries agregadas, no N por user.
+    const usernames = list.map(u => String(u.username || '').toLowerCase()).filter(Boolean);
+    const fingerprints = [...new Set(list.map(u => u.deviceFingerprint).filter(fp => fp && fp.length >= 16))];
+
+    // deviceId por username (case-insensitive sería costoso; el modelo
+    // guarda el username con el case del login, así que probamos ambos).
+    const deviceAccounts = usernames.length
+      ? await DeviceAccount.find({
+          $or: [
+            { username: { $in: list.map(u => u.username) } },
+            { username: { $in: usernames } }
+          ]
+        }).select('deviceId username').lean()
+      : [];
+    const deviceIdByUsername = new Map();
+    for (const da of deviceAccounts) {
+      deviceIdByUsername.set(String(da.username || '').toLowerCase(), da.deviceId);
+    }
+
+    // Cuántas cuentas distintas comparten cada fingerprint (todos los
+    // users, no solo los bloqueados — así vemos el panorama).
+    const fpCounts = new Map();
+    if (fingerprints.length) {
+      const agg = await User.aggregate([
+        { $match: { deviceFingerprint: { $in: fingerprints } } },
+        { $group: { _id: '$deviceFingerprint', count: { $sum: 1 } } }
+      ]);
+      for (const row of agg) fpCounts.set(row._id, row.count);
+    }
+
+    // Cuántos OTROS usernames comparten cada deviceId (por DeviceAccount).
+    const deviceIds = [...new Set([...deviceIdByUsername.values()].filter(Boolean))];
+    const didCounts = new Map();
+    if (deviceIds.length) {
+      const agg = await DeviceAccount.aggregate([
+        { $match: { deviceId: { $in: deviceIds } } },
+        { $group: { _id: '$deviceId', count: { $sum: 1 } } }
+      ]);
+      for (const row of agg) didCounts.set(row._id, row.count);
+    }
+
+    const items = list.map(u => {
+      const did = deviceIdByUsername.get(String(u.username || '').toLowerCase()) || null;
+      const fpShared = u.deviceFingerprint ? (fpCounts.get(u.deviceFingerprint) || 1) : 0;
+      const didShared = did ? (didCounts.get(did) || 1) : 0;
+      // sharedAccounts = total de cuentas distintas en el mismo celular
+      // (preferimos el max entre fingerprint y deviceId, no la suma — pueden solapar).
+      const sharedAccounts = Math.max(fpShared, didShared, 1);
+      return { ...u, deviceId: did, sharedAccounts };
+    });
+
+    res.json({ success: true, count: items.length, items });
   } catch (e) {
     logger.error(`GET /api/admin/fraud-blocked: ${e.message}`);
+    res.status(500).json({ error: 'Error del servidor.' });
+  }
+});
+
+// Devuelve TODAS las cuentas atadas al mismo dispositivo que el user dado.
+// Mira por dos canales: (a) DeviceAccount.deviceId (vínculo de login) y
+// (b) User.deviceFingerprint (vínculo de huella del navegador). Es lo que
+// el admin necesita para decidir "esto es un fraude" vs "son dos personas
+// que comparten celular".
+app.get('/api/admin/users/:id/device-related', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const target = await User.findOne({ id: req.params.id })
+      .select('id username deviceFingerprint deviceFingerprintAt')
+      .lean();
+    if (!target) return res.status(404).json({ error: 'Usuario no encontrado.' });
+
+    const fp = target.deviceFingerprint || null;
+    let deviceId = null;
+    try {
+      const da = await DeviceAccount.findOne({ username: target.username }).select('deviceId').lean();
+      deviceId = da ? da.deviceId : null;
+    } catch (_) { /* fail-open */ }
+
+    // Otras cuentas con la misma huella del navegador.
+    const sameFingerprint = fp
+      ? await User.find({ deviceFingerprint: fp, id: { $ne: target.id } })
+          .select('id username fraudBlocked fraudReason fraudBlockedAt bonusBlocked createdAt lastLogin')
+          .sort({ createdAt: -1 })
+          .limit(50)
+          .lean()
+      : [];
+
+    // Otras cuentas que registraron LOGIN desde el mismo deviceId.
+    let sameDeviceId = [];
+    if (deviceId) {
+      const others = await DeviceAccount.find({ deviceId, username: { $ne: target.username } })
+        .select('username createdAt')
+        .lean();
+      if (others.length) {
+        const usernames = others.map(o => o.username);
+        const users = await User.find({ username: { $in: usernames } })
+          .select('id username fraudBlocked fraudReason fraudBlockedAt bonusBlocked createdAt lastLogin')
+          .lean();
+        const byUsername = new Map(users.map(u => [String(u.username), u]));
+        sameDeviceId = others.map(o => {
+          const u = byUsername.get(String(o.username));
+          return u
+            ? { ...u, deviceClaimedAt: o.createdAt }
+            : { username: o.username, deviceClaimedAt: o.createdAt, _missing: true };
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      target: { id: target.id, username: target.username, deviceFingerprint: fp, deviceFingerprintAt: target.deviceFingerprintAt, deviceId },
+      sameFingerprint,
+      sameDeviceId
+    });
+  } catch (e) {
+    logger.error(`GET /api/admin/users/:id/device-related: ${e.message}`);
+    res.status(500).json({ error: 'Error del servidor.' });
+  }
+});
+
+// Desbloquea TODOS los users atados al mismo dispositivo que el user dado.
+// Reemplaza al viejo unblock-ip: agrupa por deviceFingerprint y/o deviceId,
+// no por IP (varios celulares NATean detrás de una IP móvil → falsos
+// positivos). Body: { userId } o { deviceFingerprint } o { deviceId }.
+app.post('/api/admin/fraud-blocked/unblock-device', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    let fp = String((req.body && req.body.deviceFingerprint) || '').trim().slice(0, 128) || null;
+    let deviceId = String((req.body && req.body.deviceId) || '').trim().slice(0, 80) || null;
+    const userIdParam = String((req.body && req.body.userId) || '').trim() || null;
+
+    if (!fp && !deviceId && userIdParam) {
+      const seed = await User.findOne({ id: userIdParam }).select('username deviceFingerprint').lean();
+      if (!seed) return res.status(404).json({ error: 'Usuario seed no encontrado.' });
+      fp = seed.deviceFingerprint || null;
+      try {
+        const da = await DeviceAccount.findOne({ username: seed.username }).select('deviceId').lean();
+        deviceId = da ? da.deviceId : null;
+      } catch (_) { /* fail-open */ }
+    }
+
+    if (!fp && !deviceId) {
+      return res.status(400).json({ error: 'No se pudo resolver el dispositivo (faltan deviceFingerprint / deviceId / userId con datos).' });
+    }
+
+    // Armamos el set de usernames del dispositivo (por DeviceAccount) y
+    // unimos con el set por fingerprint (por User). El filter final pega
+    // por id O username para cubrir ambos canales.
+    let usernamesByDevice = [];
+    if (deviceId) {
+      const das = await DeviceAccount.find({ deviceId }).select('username').lean();
+      usernamesByDevice = das.map(d => d.username).filter(Boolean);
+    }
+
+    const orConds = [];
+    if (fp) orConds.push({ deviceFingerprint: fp });
+    if (usernamesByDevice.length) orConds.push({ username: { $in: usernamesByDevice } });
+    if (!orConds.length) return res.json({ success: true, count: 0, pushed: 0, message: 'Sin coincidencias.' });
+
+    const filter = {
+      $and: [
+        { $or: [{ fraudBlocked: true }, { bonusBlocked: true }] },
+        { $or: orConds }
+      ]
+    };
+    const users = await User.find(filter).select('id username fcmToken fcmTokens').lean();
+    if (users.length === 0) {
+      return res.json({ success: true, count: 0, pushed: 0, message: 'No había usuarios bloqueados en ese dispositivo.' });
+    }
+
+    await User.updateMany(filter, {
+      $set: {
+        fraudBlocked: false,
+        fraudReason: null,
+        fraudBlockedAt: null,
+        fraudBlockedIp: null,
+        bonusBlocked: false,
+        bonusBlockedAt: null,
+        bonusBlockedReason: null,
+        unblockNoticePending: true,
+        unblockNoticeAt: new Date()
+      }
+    });
+    const fpTag = fp ? fp.slice(0, 12) + '…' : '—';
+    const didTag = deviceId ? deviceId.slice(0, 12) + '…' : '—';
+    logger.info(`Admin ${req.user.username} desbloqueó por DISPOSITIVO (fp=${fpTag} did=${didTag}) a ${users.length} users`);
+
+    const pushTitle = '✅ Te desbloqueamos';
+    const pushBody  = '⚠️ Ya podés usar la app con normalidad. NO cambies de accesos ni de usuario o el bloqueo será PERMANENTE.';
+    let pushed = 0;
+    for (const u of users) {
+      try {
+        const r = await _sendPushToUser(u.id, {
+          notification: { title: pushTitle, body: pushBody },
+          data: {
+            type: 'unblock_notice',
+            source: 'unblock_device',
+            timestamp: String(Date.now())
+          }
+        });
+        if (r && r.success) pushed++;
+      } catch (e) {
+        logger.warn(`[unblock-device] push falló para ${u.username}: ${e.message}`);
+      }
+    }
+    res.json({
+      success: true,
+      count: users.length,
+      pushed,
+      users: users.map(u => u.username),
+      message: `${users.length} usuario(s) del mismo dispositivo desbloqueados · ${pushed} recibieron el push.`
+    });
+  } catch (e) {
+    logger.error(`POST /fraud-blocked/unblock-device: ${e.message}`);
     res.status(500).json({ error: 'Error del servidor.' });
   }
 });

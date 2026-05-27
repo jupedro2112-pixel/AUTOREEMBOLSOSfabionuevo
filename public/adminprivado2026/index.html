@@ -1768,20 +1768,22 @@
                  ============================================ -->
             <section id="fraudBlocksSection" class="section">
                 <div class="panel-header">
-                    <h2>🚫 Bloqueos por fraude / IP duplicada</h2>
+                    <h2>🚫 Bloqueos por fraude (por dispositivo)</h2>
                 </div>
                 <div style="background:rgba(255,80,80,0.06);border:1px solid rgba(255,80,80,0.30);border-radius:10px;padding:12px 14px;margin-bottom:14px;color:#ddd;font-size:12.5px;line-height:1.55;">
-                    <strong style="color:#ff8080;">¿Qué es esto?</strong> Lista de usuarios que el sistema detectó intentando reclamar el bono $5K una segunda vez desde la misma IP/dispositivo, o que vos restringiste manualmente. Podés:
+                    <strong style="color:#ff8080;">¿Qué es esto?</strong> Lista de usuarios bloqueados por intentar usar el MISMO CELULAR con OTRA cuenta (o por reclamar el bono $5K dos veces desde el mismo celular). El sistema identifica el celular por <strong>huella del navegador</strong> (canvas + UA + pantalla + timezone, SHA-256) y por <strong>deviceId</strong> persistido en localStorage al primer login — no por IP, así dos celulares en la misma red móvil NO se confunden.
                     <ul style="margin:6px 0 0 18px;padding:0;">
-                        <li><strong style="color:#aaffaa;">✅ Desbloquear total:</strong> el user vuelve a la normalidad — puede loguear, reclamar bono y códigos.</li>
-                        <li><strong style="color:#ffaa66;">⚠️ Solo bono/códigos OFF:</strong> el user puede loguear y jugar, pero NO puede reclamar el bono ni códigos. Le aparece un mensaje: "bono y códigos no disponibles desde tu conexión".</li>
+                        <li><strong style="color:#9ad0ff;">🔍 Ver celular:</strong> abre una ficha con TODAS las cuentas atadas al mismo celular (por huella o por deviceId). Te permite decidir si el bloqueo es justo (misma persona con N cuentas) o un falso positivo (dos personas reales en un celular compartido).</li>
+                        <li><strong style="color:#3a9fd6;">📱 Desbloquear este celular:</strong> levanta el bloqueo a TODAS las cuentas de ese dispositivo.</li>
+                        <li><strong style="color:#aaffaa;">✅ Solo este user:</strong> desbloquea SOLO el user de la fila (no toca a las otras cuentas del celular).</li>
+                        <li><strong style="color:#ffaa66;">⚠️ Solo bono/códigos OFF:</strong> el user puede loguear y jugar, pero NO puede reclamar el bono ni códigos.</li>
                     </ul>
                 </div>
                 <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap;">
                     <button class="btn-primary" onclick="loadFraudBlocked()" style="padding:8px 14px;font-size:12.5px;font-weight:700;">🔄 Refrescar lista</button>
                     <button type="button" onclick="unblockAllFraud()" style="padding:8px 14px;font-size:12.5px;font-weight:800;background:linear-gradient(135deg,#1a6b3a,#25d366);color:#fff;border:none;border-radius:8px;cursor:pointer;box-shadow:0 3px 10px rgba(37,211,102,0.30);">🔓 Desbloquear a TODOS + aviso</button>
                     <button type="button" onclick="unblockAllFraudBonusOff()" style="padding:8px 14px;font-size:12.5px;font-weight:800;background:linear-gradient(135deg,#a85a1a,#ffaa44);color:#fff;border:none;border-radius:8px;cursor:pointer;box-shadow:0 3px 10px rgba(255,170,68,0.30);">🎁 Desbloquear a TODOS · bono/códigos OFF</button>
-                    <button type="button" onclick="unblockIpFraud()" style="padding:8px 14px;font-size:12.5px;font-weight:800;background:linear-gradient(135deg,#1a4d7a,#3a9fd6);color:#fff;border:none;border-radius:8px;cursor:pointer;box-shadow:0 3px 10px rgba(58,159,214,0.30);">🌐 Desbloquear bloqueados por IP</button>
+                    <button type="button" onclick="unblockIpFraud()" title="Legacy: limpia bloqueos del viejo detector de IP duplicada (ya deshabilitado)" style="padding:8px 14px;font-size:11.5px;font-weight:700;background:rgba(120,120,120,0.18);color:#bbb;border:1px dashed rgba(255,255,255,0.20);border-radius:8px;cursor:pointer;">🧹 [Legacy] Limpiar bloqueos de IP vieja</button>
                     <span id="fraudBlockedSummary" style="color:#aaa;font-size:11.5px;"></span>
                 </div>
                 <div style="margin-bottom:12px;position:relative;">
