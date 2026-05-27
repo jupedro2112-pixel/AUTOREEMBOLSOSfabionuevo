@@ -2568,8 +2568,8 @@
                 <button id="plataformaBtn" class="plataforma-btn" title="Ir al Casino" onclick="VIP.ui.openPlatformModal()">
                     🎰 CASINO
                 </button>
-                <!-- BOTÓN SORTEOS - Sorteos mensuales -->
-                <button id="rafflesBtn" class="plataforma-btn" title="Sorteos mensuales" onclick="VIP.raffles && VIP.raffles.open()" style="background:linear-gradient(135deg,#d4af37 0%,#f7931e 100%);color:#000;">
+                <!-- BOTÓN SORTEOS - OCULTO por pedido del owner (sorteos pausados). El backend sigue activo; revertir quitando display:none. -->
+                <button id="rafflesBtn" class="plataforma-btn" title="Sorteos mensuales" onclick="VIP.raffles && VIP.raffles.open()" style="display:none !important;background:linear-gradient(135deg,#d4af37 0%,#f7931e 100%);color:#000;">
                     🎁 SORTEOS
                 </button>
                 <!-- BOTÓN CANAL INFORMATIVO - URL configurable desde admin -->
@@ -2890,7 +2890,8 @@
                4. Default -> CTA verde "SORTEOS SEMANALES PARA CLIENTES Y PAGOS"
              Reemplaza el card violeta legacy (rafflesHomeCard) que duplicaba
              el CTA. Ahora hay un solo punto de entrada. -->
-        <div id="raffleWinnerHomeBanner"></div>
+        <!-- Banner OCULTO por pedido del owner (sorteos pausados). Quitar style para revertir. -->
+        <div id="raffleWinnerHomeBanner" style="display:none !important;"></div>
 
         <!-- Refunds-only: Difusion con regalo de plata (temporal, on-demand
              desde admin). Oculto por default; render dinamico solo cuando
