@@ -18262,6 +18262,147 @@ app.post('/api/admin/reports/welcome-bonus/retry-credit', authMiddleware, adminM
   }
 });
 
+// POST /api/admin/refunds/:claimId/retry-credit
+// Reintenta acreditar un reembolso (daily/weekly/monthly) que quedó en
+// pending_credit_failed. Lo usa el admin cuando confirma que JUGAYGANA NO
+// había acreditado (chequeando el panel de la plataforma). Si ya estaba
+// completed, no hace nada.
+app.post('/api/admin/refunds/:claimId/retry-credit', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const claimId = String(req.params.claimId || '').trim();
+    if (!claimId) return res.status(400).json({ error: 'claimId requerido' });
+
+    const claim = await RefundClaim.findOne({ id: claimId });
+    if (!claim) return res.status(404).json({ error: 'RefundClaim no encontrado' });
+
+    // Whitelist: solo daily/weekly/monthly. El welcome_install ya tiene su
+    // propio endpoint y otros tipos pueden tener semántica distinta.
+    if (!['daily', 'weekly', 'monthly'].includes(claim.type)) {
+      return res.status(400).json({ error: `Tipo de claim no soportado por este endpoint: ${claim.type}` });
+    }
+
+    if (claim.status === 'completed' && claim.transactionId) {
+      return res.json({
+        success: false,
+        alreadyCredited: true,
+        message: 'Este claim ya fue acreditado correctamente. transactionId: ' + claim.transactionId
+      });
+    }
+
+    const amount = Number(claim.amount) || 0;
+    if (amount <= 0) return res.status(400).json({ error: 'Monto inválido en el claim' });
+
+    logger.info(`[REFUND] retry-credit para ${claim.username} type=${claim.type} (claim status=${claim.status}, intento manual por ${(req.user && req.user.username) || 'admin'})`);
+    const depositResult = await jugaygana.creditUserBalance(claim.username, amount);
+
+    if (!depositResult.success) {
+      try {
+        claim.status = 'pending_credit_failed';
+        claim.creditError = String(depositResult.error || 'Error desconocido').slice(0, 500);
+        await claim.save();
+      } catch (_) { /* best-effort */ }
+      return res.json({
+        success: false,
+        error: depositResult.error || 'Error desconocido',
+        message: 'JUGAYGANA rechazó el credit. Revisá el error.'
+      });
+    }
+
+    try {
+      claim.transactionId = depositResult.data?.transfer_id || depositResult.data?.transferId || null;
+      claim.status = 'completed';
+      claim.creditError = undefined;
+      await claim.save();
+    } catch (_) { /* best-effort */ }
+
+    try {
+      await Transaction.create({
+        id: uuidv4(),
+        type: 'refund',
+        amount,
+        username: claim.username,
+        description: `Reembolso ${claim.type} (retry manual)`,
+        transactionId: claim.transactionId,
+        timestamp: new Date()
+      });
+    } catch (_) { /* best-effort */ }
+
+    _totalGiveawayCache.ts = 0;
+
+    logger.info(`[REFUND] retry-credit OK ${claim.username} ${claim.type}: $${amount} acreditado, tx=${claim.transactionId}`);
+    return res.json({
+      success: true,
+      message: `✅ Acreditado $${amount.toLocaleString('es-AR')} (${claim.type}) a ${claim.username}`,
+      transactionId: claim.transactionId
+    });
+  } catch (err) {
+    logger.error(`[refunds/retry-credit] error: ${err.message}\n${err.stack}`);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/admin/refunds/credit-errors-summary?hours=72
+// Agrupa los RefundClaim que quedaron en pending_credit_failed por tipo
+// de error y por tipo de reembolso (daily/weekly/monthly). Mismo patrón
+// que /api/admin/roulette/credit-errors-summary para identificar si la
+// causa es masiva (IP Jugaygana bloqueada, sesión vencida) o aislada.
+app.get('/api/admin/refunds/credit-errors-summary', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const hours = Math.max(1, Math.min(720, Number(req.query.hours) || 72));
+    const since = new Date(Date.now() - hours * 3600 * 1000);
+    const fails = await RefundClaim.find({
+      status: 'pending_credit_failed',
+      type: { $in: ['daily', 'weekly', 'monthly'] },
+      claimedAt: { $gte: since }
+    }).select('id type amount username creditError claimedAt').lean();
+
+    const buckets = {
+      ip_blocked:      { label: '🚫 IP Bloqueada por Jugaygana (HTML)', count: 0, totalARS: 0, examples: [] },
+      session_invalid: { label: '🔑 Sesión inválida / no renovable',     count: 0, totalARS: 0, examples: [] },
+      user_create:     { label: '👤 No se pudo crear el usuario',         count: 0, totalARS: 0, examples: [] },
+      user_missing:    { label: '🔍 Usuario no encontrado tras renovar',  count: 0, totalARS: 0, examples: [] },
+      timeout:         { label: '⏱️ Timeout / red',                       count: 0, totalARS: 0, examples: [] },
+      other:           { label: '❓ Otros',                                count: 0, totalARS: 0, examples: [] }
+    };
+
+    const byType = { daily: 0, weekly: 0, monthly: 0 };
+
+    for (const f of fails) {
+      const err = String(f.creditError || '').toLowerCase();
+      let key = 'other';
+      if (err.includes('ip bloqueada') || err.includes('html')) key = 'ip_blocked';
+      else if (err.includes('sesión') || err.includes('sesion') || err.includes('session') || err.includes('renovar')) key = 'session_invalid';
+      else if (err.includes('no se pudo crear') || err.includes('crear el usuario')) key = 'user_create';
+      else if (err.includes('usuario no encontrado')) key = 'user_missing';
+      else if (err.includes('timeout') || err.includes('econn') || err.includes('etimedout')) key = 'timeout';
+
+      buckets[key].count++;
+      buckets[key].totalARS += Number(f.amount) || 0;
+      if (buckets[key].examples.length < 5) {
+        buckets[key].examples.push({
+          claimId: f.id,
+          username: f.username,
+          type: f.type,
+          amount: f.amount,
+          claimedAt: f.claimedAt,
+          error: String(f.creditError || '').slice(0, 200)
+        });
+      }
+      if (byType[f.type] != null) byType[f.type]++;
+    }
+
+    const totals = {
+      count: fails.length,
+      totalARS: fails.reduce((s, f) => s + (Number(f.amount) || 0), 0)
+    };
+
+    res.json({ success: true, hours, totals, byType, buckets });
+  } catch (err) {
+    logger.error(`/api/admin/refunds/credit-errors-summary: ${err.message}`);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
 // ============================================
 // POST /api/admin/reports/welcome-bonus/refresh-charges
 // Para cada claim de welcome_install, consulta los movimientos reales en

@@ -57,7 +57,14 @@ function _argWeekStart(d) {
   return new Date(todayMidnight.getTime() - offset * 24 * 60 * 60 * 1000);
 }
 
-// Verificar si el usuario puede reclamar reembolso diario
+// Verificar si el usuario puede reclamar reembolso diario.
+// Si el ÚLTIMO claim del periodo quedó en status='pending_credit_failed'
+// (credit a Jugaygana falló — ej IP bloqueada, sesión vencida), exponemos
+// `pendingCredit:true` para que el front muestre un mensaje claro al user
+// ("contactanos por WhatsApp") en vez del verde engañoso "ya reclamaste".
+// NO permitimos re-reclamar — el record sigue bloqueando re-claims para
+// evitar doble crédito si Jugaygana sí acreditó y solo perdimos la
+// respuesta. El desbloqueo se hace desde el panel admin con retry-credit.
 async function canClaimDailyRefund(userId) {
   try {
     const now = new Date();
@@ -79,10 +86,13 @@ async function canClaimDailyRefund(userId) {
 
     const lastDateArg = _argDateString(new Date(lastDaily.claimedAt));
     const claimed = lastDateArg === todayArg;
+    const pendingCredit = claimed && lastDaily.status === 'pending_credit_failed';
 
     return {
       canClaim: !claimed,
       claimed,
+      pendingCredit,
+      pendingClaimId: pendingCredit ? lastDaily.id : null,
       nextClaim: claimed ? tomorrowArg.toISOString() : null,
       lastClaim: lastDaily.claimedAt,
       lastClaimAmount: lastDaily.amount || 0
@@ -109,6 +119,7 @@ async function canClaimWeeklyRefund(userId) {
 
     const claimed = !!(lastWeekly && new Date(lastWeekly.claimedAt) >= currentWeekStart);
     const canClaim = canClaimByDay && !claimed;
+    const pendingCredit = claimed && lastWeekly && lastWeekly.status === 'pending_credit_failed';
 
     // Próximo lunes 00:00 ARG.
     const daysUntilMonday = dow === 0 ? 1 : 8 - dow;
@@ -117,6 +128,8 @@ async function canClaimWeeklyRefund(userId) {
     return {
       canClaim,
       claimed,
+      pendingCredit,
+      pendingClaimId: pendingCredit ? lastWeekly.id : null,
       nextClaim: canClaim ? null : nextMonday.toISOString(),
       lastClaim: lastWeekly?.claimedAt || null,
       lastClaimAmount: lastWeekly?.amount || 0,
@@ -147,6 +160,7 @@ async function canClaimMonthlyRefund(userId) {
 
     const claimed = !!(lastMonthly && new Date(lastMonthly.claimedAt) >= currentMonthStart);
     const canClaim = canClaimByDay && !claimed;
+    const pendingCredit = claimed && lastMonthly && lastMonthly.status === 'pending_credit_failed';
 
     // Próxima ventana: si todavía no llegó al día 7 de este mes y no
     // reclamó, es día 7 de este mes; en cualquier otro caso (ya pasó la
@@ -165,6 +179,8 @@ async function canClaimMonthlyRefund(userId) {
     return {
       canClaim,
       claimed,
+      pendingCredit,
+      pendingClaimId: pendingCredit ? lastMonthly.id : null,
       nextClaim: canClaim ? null : nextClaimDate.toISOString(),
       lastClaim: lastMonthly?.claimedAt || null,
       lastClaimAmount: lastMonthly?.amount || 0,

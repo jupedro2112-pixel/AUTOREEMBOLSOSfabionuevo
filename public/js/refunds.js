@@ -270,12 +270,21 @@ VIP.refunds = (function () {
             const claimedAmt = Number(data.lastClaimAmount || 0);
             amount.textContent = `$${claimedAmt.toLocaleString()}`;
             _saveCachedAmount('refund_' + type, claimedAmt);
-            btn.classList.add('claimed');
-            btn.style.opacity = '0.55';
-            if (data.nextClaim) {
-                startCountdown(type, data.nextClaim);
+            // pendingCredit: el reclamo se registró pero el crédito a la
+            // plataforma falló (IP bloqueada / sesión / timeout). El monto
+            // NO le llegó al usuario y necesita avisar por WhatsApp.
+            if (data.pendingCredit) {
+                btn.classList.add('claimed');
+                btn.style.opacity = '0.85';
+                timer.textContent = '⚠️ PENDIENTE';
             } else {
-                timer.textContent = '✓ Reclamado';
+                btn.classList.add('claimed');
+                btn.style.opacity = '0.55';
+                if (data.nextClaim) {
+                    startCountdown(type, data.nextClaim);
+                } else {
+                    timer.textContent = '✓ Reclamado';
+                }
             }
             return;
         }
@@ -423,7 +432,22 @@ VIP.refunds = (function () {
             }
         }
 
-        if (isClaimed) {
+        if (isClaimed && typeData.pendingCredit) {
+            // El reclamo se registró pero el crédito a Jugaygana falló
+            // (IP bloqueada / sesión vencida / etc). El user NO recibió la
+            // plata y necesita avisar por WhatsApp para que el admin lo
+            // reintente desde el panel.
+            const claimedAmt = Number(typeData.lastClaimAmount || 0);
+            extraInfo.innerHTML =
+                '<div style="background:linear-gradient(135deg,rgba(255,80,80,0.10),rgba(255,170,68,0.08));border:1.5px solid rgba(255,80,80,0.55);border-radius:10px;padding:12px 14px;color:#fff;font-size:12.5px;line-height:1.55;">' +
+                '<div style="color:#ff8080;font-weight:900;font-size:13px;margin-bottom:6px;">⚠️ TU REEMBOLSO DE $' + claimedAmt.toLocaleString() + ' QUEDÓ PENDIENTE</div>' +
+                '<div style="color:#ddd;">El sistema no pudo acreditarlo automáticamente. <strong style="color:#fff;">Escribinos por WhatsApp al número principal</strong> y te lo cargamos manualmente. No reintentes — el reclamo ya quedó registrado y solo falta procesarlo.</div>' +
+                '</div>';
+            claimBtn.disabled = true;
+            claimBtn.textContent = '⚠️ Pendiente — avisar por WhatsApp';
+            claimBtn.style.background = 'linear-gradient(135deg, #8a2a2a 0%, #5a1a1a 100%)';
+            claimBtn.onclick = null;
+        } else if (isClaimed) {
             const claimedAmt = Number(typeData.lastClaimAmount || 0);
             extraInfo.innerHTML = `<span style="color: #ffaa44;">✓ Ya reclamaste <strong>$${claimedAmt.toLocaleString()}</strong> en este período. Disponible en: <strong>${timeRemaining || 'pronto'}</strong></span>`;
             claimBtn.disabled = true;
