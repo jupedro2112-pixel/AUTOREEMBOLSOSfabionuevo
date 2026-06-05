@@ -60,7 +60,7 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['user', 'admin', 'depositor', 'withdrawer', 'closings_viewer'],
+    enum: ['user', 'admin', 'depositor', 'withdrawer', 'closings_viewer', 'roulette_viewer'],
     default: 'user',
     index: true
   },

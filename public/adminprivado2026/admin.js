@@ -6,14 +6,19 @@
 const API_URL = '';
 
 // Sesiones separadas: el admin general usa `adminToken`, el panel de
-// /cierresgeneral (URL con ?only=closings) usa `closingsToken`. Así las
-// dos sesiones coexisten sin pisarse.
-const _IS_CLOSINGS_MODE = (function() {
-    try { return new URLSearchParams(location.search).get('only') === 'closings'; }
-    catch { return false; }
+// /cierresgeneral (URL con ?only=closings) usa `closingsToken`, y el panel
+// de /ruleta (URL con ?only=roulette) usa `rouletteToken`. Así las sesiones
+// coexisten sin pisarse.
+const _ONLY_PARAM = (function() {
+    try { return new URLSearchParams(location.search).get('only'); }
+    catch { return null; }
 })();
-const _TOKEN_KEY = _IS_CLOSINGS_MODE ? 'closingsToken' : 'adminToken';
-const _USER_KEY = _IS_CLOSINGS_MODE ? 'closingsUser' : 'adminUser';
+const _IS_CLOSINGS_MODE = _ONLY_PARAM === 'closings';
+// Modo ruleta = acceso de SOLO LECTURA (rol roulette_viewer). Oculta los
+// controles de escritura de la sección (budget / reset / test-spin / retry).
+const _IS_ROULETTE_MODE = _ONLY_PARAM === 'roulette';
+const _TOKEN_KEY = _IS_CLOSINGS_MODE ? 'closingsToken' : (_IS_ROULETTE_MODE ? 'rouletteToken' : 'adminToken');
+const _USER_KEY = _IS_CLOSINGS_MODE ? 'closingsUser' : (_IS_ROULETTE_MODE ? 'rouletteUser' : 'adminUser');
 
 let currentToken = localStorage.getItem(_TOKEN_KEY) || null;
 let currentAdmin = null;
@@ -176,7 +181,7 @@ async function handleLogin(e) {
             return;
         }
 
-        const adminRoles = ['admin', 'depositor', 'withdrawer', 'closings_viewer'];
+        const adminRoles = ['admin', 'depositor', 'withdrawer', 'closings_viewer', 'roulette_viewer'];
         if (!adminRoles.includes(data.user && data.user.role)) {
             errEl.textContent = 'Tu cuenta no tiene permisos de administrador';
             return;
@@ -2905,8 +2910,13 @@ async function loadRouletteAdmin() {
                 if (it.status === 'credited' && it.creditTxId) {
                     html += escapeHtml(String(it.creditTxId).slice(0, 18));
                 } else if (it.status === 'credit_failed') {
-                    html += '<button onclick="retryRouletteCredit(\'' + escapeJsArg(it.id) + '\')" style="background:rgba(0,212,255,0.10);color:#00d4ff;border:1px solid rgba(0,212,255,0.40);padding:3px 8px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;">🔁 Reintentar</button>';
+                    // El acceso de SOLO LECTURA (/ruleta) no puede reintentar:
+                    // mostramos solo el conteo de intentos, sin botón.
+                    if (!_IS_ROULETTE_MODE) {
+                        html += '<button onclick="retryRouletteCredit(\'' + escapeJsArg(it.id) + '\')" style="background:rgba(0,212,255,0.10);color:#00d4ff;border:1px solid rgba(0,212,255,0.40);padding:3px 8px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;">🔁 Reintentar</button>';
+                    }
                     if (it.creditAttempts) html += '<span style="color:#888;font-size:9.5px;margin-left:6px;">' + Number(it.creditAttempts) + ' intento(s)</span>';
+                    if (_IS_ROULETTE_MODE && !it.creditAttempts) html += '—';
                 } else {
                     html += '—';
                 }
@@ -4399,7 +4409,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }).then(async (r) => {
             if (!r.ok) throw new Error('invalid');
             const data = await r.json();
-            const adminRoles = ['admin', 'depositor', 'withdrawer', 'closings_viewer'];
+            const adminRoles = ['admin', 'depositor', 'withdrawer', 'closings_viewer', 'roulette_viewer'];
             if (!adminRoles.includes(data.role)) throw new Error('not admin');
             currentAdmin = data;
             showApp();

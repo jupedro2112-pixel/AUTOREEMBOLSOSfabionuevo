@@ -678,14 +678,29 @@ const USER_PUBLIC_FIELDS = 'id username email phone phoneVerified whatsapp accou
 // 'closings_viewer' is an admin-class role restricted to the /cierresgeneral
 // page — can read/write closings only. Counts as admin for password/cookie
 // handling but is rejected by adminMiddleware (which is for full admins).
-const ADMIN_ROLES = ['admin', 'depositor', 'withdrawer', 'closings_viewer'];
+// 'roulette_viewer' is the same idea for the /ruleta page: read-only access
+// to the daily-roulette admin stats/history (verify who won + credit status).
+// Rejected by adminMiddleware, so it can NEVER hit any other admin endpoint
+// nor any roulette WRITE endpoint (budget/reset/test-spin/retry stay admin-only).
+const ADMIN_ROLES = ['admin', 'depositor', 'withdrawer', 'closings_viewer', 'roulette_viewer'];
 const isAdminRole = (role) => ADMIN_ROLES.includes(role);
 const CLOSINGS_ACCESS_ROLES = ['admin', 'closings_viewer'];
+const ROULETTE_VIEW_ROLES = ['admin', 'roulette_viewer'];
 
 // Middleware: allow only roles that can access /api/admin/closings*.
 // Full admins always allowed; closings_viewer is restricted to these endpoints.
 const closingsAccessMiddleware = (req, res, next) => {
   if (!CLOSINGS_ACCESS_ROLES.includes(req.user && req.user.role)) {
+    return res.status(403).json({ error: 'Acceso denegado.' });
+  }
+  next();
+};
+
+// Middleware: allow only roles that can READ the daily-roulette admin data.
+// Full admins always allowed; roulette_viewer is restricted to the read-only
+// roulette endpoints (stats / history / budget GET / credit-errors-summary).
+const rouletteViewAccessMiddleware = (req, res, next) => {
+  if (!ROULETTE_VIEW_ROLES.includes(req.user && req.user.role)) {
     return res.status(403).json({ error: 'Acceso denegado.' });
   }
   next();
@@ -908,6 +923,27 @@ app.get(['/cierresgeneral', '/cierresgeneral/'], adminHostCheck, (req, res) => {
 
 // Block direct file access under /cierresgeneral/.
 app.use('/cierresgeneral/', adminHostCheck, (req, res) => {
+  res.status(404).send('Not found');
+});
+
+// /ruleta — login branded para el rol roulette_viewer.
+// Después del login redirige a /adminprivado2026/?only=roulette, donde el
+// admin.js renderiza SOLO la sección de Ruleta Diaria (sidebar oculta, vista
+// de solo lectura: sin budget/reset/test-spin/retry).
+app.get(['/ruleta', '/ruleta/'], adminHostCheck, (req, res) => {
+  const filePath = path.join(__dirname, 'public', 'ruleta', 'index.html');
+  const content = readFileSafe(filePath);
+  if (!content) return res.status(500).send('Error loading page');
+  res.setHeader('Content-Type', 'text/html');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  res.send(content);
+});
+
+// Block direct file access under /ruleta/.
+app.use('/ruleta/', adminHostCheck, (req, res) => {
   res.status(404).send('Not found');
 });
 
@@ -7075,6 +7111,48 @@ async function initializeData() {
     }
   } catch (e) {
     logger.warn(`No se pudo seedear 'cierresgeneral': ${e.message}`);
+  }
+
+  // Seed del usuario 'ruleta' (rol roulette_viewer) — acceso de SOLO LECTURA
+  // a la sección RULETA DIARIA del panel, vía la página /ruleta. Sirve para
+  // que alguien del staff verifique quién ganó qué y el estado de acreditación
+  // sin tener acceso al resto del panel admin. La contraseña SE SOBRESCRIBE
+  // siempre con el valor de abajo (cambiar la constante + redeploy = nuevo pass).
+  //
+  // IMPORTANTE: NO hashear con bcrypt.hash() antes — el pre('save') hook de
+  // User.js ya hashea. Pasar el password en crudo.
+  try {
+    const RULETA_USERNAME = 'ruleta';
+    const RULETA_PASSWORD = 'ruleta';
+    let ruletaUser = await User.findOne({ username: RULETA_USERNAME });
+    if (!ruletaUser) {
+      await User.create({
+        id: uuidv4(),
+        username: RULETA_USERNAME,
+        password: RULETA_PASSWORD,    // raw — el hook hashea
+        email: 'ruleta@saladejuegos.com',
+        phone: null,
+        role: 'roulette_viewer',
+        accountNumber: 'RULETA01',
+        balance: 0,
+        createdAt: new Date(),
+        lastLogin: null,
+        isActive: true,
+        jugayganaUserId: null,
+        jugayganaUsername: null,
+        jugayganaSyncStatus: 'not_applicable'
+      });
+      console.log(`✅ Usuario '${RULETA_USERNAME}' creado (rol: roulette_viewer)`);
+    } else {
+      ruletaUser.password = RULETA_PASSWORD;  // raw — el hook hashea al save()
+      ruletaUser.role = 'roulette_viewer';
+      ruletaUser.isActive = true;
+      ruletaUser.mustChangePassword = false;
+      await ruletaUser.save();
+      console.log(`✅ Usuario '${RULETA_USERNAME}' actualizado (password resync)`);
+    }
+  } catch (e) {
+    logger.warn(`No se pudo seedear 'ruleta': ${e.message}`);
   }
 
   // Backfill de periodKey en RefundClaim viejos: necesario para que el indice
@@ -20257,7 +20335,7 @@ app.get('/api/roulette/status', authMiddleware, async (req, res) => {
 });
 
 // GET /api/admin/roulette/budget — leer config del budget diario.
-app.get('/api/admin/roulette/budget', authMiddleware, adminMiddleware, async (req, res) => {
+app.get('/api/admin/roulette/budget', authMiddleware, rouletteViewAccessMiddleware, async (req, res) => {
   try {
     const cfg = (await getConfig('rouletteBudget')) || {};
     // Resumen del gasto de HOY para que el owner vea en vivo.
@@ -20592,7 +20670,7 @@ app.post('/api/roulette/spin', authMiddleware, async (req, res) => {
 });
 
 // GET /api/admin/roulette/stats — agregados para el dashboard admin.
-app.get('/api/admin/roulette/stats', authMiddleware, adminMiddleware, async (req, res) => {
+app.get('/api/admin/roulette/stats', authMiddleware, rouletteViewAccessMiddleware, async (req, res) => {
   try {
     const days = Math.max(1, Math.min(90, Number(req.query.days) || 14));
     const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000);
@@ -20642,7 +20720,7 @@ app.get('/api/admin/roulette/stats', authMiddleware, adminMiddleware, async (req
 });
 
 // GET /api/admin/roulette/history — listado paginado de spins.
-app.get('/api/admin/roulette/history', authMiddleware, adminMiddleware, async (req, res) => {
+app.get('/api/admin/roulette/history', authMiddleware, rouletteViewAccessMiddleware, async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
     const pageSize = Math.max(10, Math.min(200, Number(req.query.pageSize) || 50));
@@ -20669,7 +20747,7 @@ app.get('/api/admin/roulette/history', authMiddleware, adminMiddleware, async (r
 // recientes por TIPO de error para diagnosticar si el problema es
 // generalizado (ej. IP bloqueada por Jugaygana, sesión vencida) o aislado
 // (ej. un user puntual que no pudo crearse).
-app.get('/api/admin/roulette/credit-errors-summary', authMiddleware, adminMiddleware, async (req, res) => {
+app.get('/api/admin/roulette/credit-errors-summary', authMiddleware, rouletteViewAccessMiddleware, async (req, res) => {
   try {
     const hours = Math.max(1, Math.min(720, Number(req.query.hours) || 72));
     const since = new Date(Date.now() - hours * 3600 * 1000);

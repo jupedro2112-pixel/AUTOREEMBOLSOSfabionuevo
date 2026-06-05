@@ -25,6 +25,11 @@
             font-size: 12px; font-weight: 700; letter-spacing: 0.5px;
         }
         html:not(.admin-only-mode) .only-mode-banner { display: none !important; }
+        /* Modo SOLO LECTURA de la ruleta (acceso /ruleta · rol roulette_viewer):
+           oculta los controles de escritura de la sección Ruleta Diaria
+           (budget, probar giro, reiniciar). El backend igual los bloquea (403),
+           esto es para que ese acceso no los vea siquiera. */
+        html.roulette-readonly .roulette-admin-write { display: none !important; }
     </style>
     <script>
         // Detectar ?only=<sectionKey> y aplicar el modo vista reducida ANTES
@@ -36,6 +41,12 @@
                 if (only) {
                     document.documentElement.classList.add('admin-only-mode');
                     document.documentElement.dataset.onlySection = only;
+                    // El acceso /ruleta entra como ?only=roulette y es de SOLO
+                    // LECTURA: marcamos la clase para ocultar los controles de
+                    // escritura de la sección antes del primer paint.
+                    if (only === 'roulette') {
+                        document.documentElement.classList.add('roulette-readonly');
+                    }
                 }
             } catch (_) {}
         })();
@@ -1007,7 +1018,7 @@
                 <!-- Budget diario: monto máximo a regalar por día, distribuido
                      a lo largo de las 24h. Si el pool de la hora ya se gastó,
                      se fuerza SIN PREMIO automáticamente. -->
-                <div style="background:linear-gradient(135deg,rgba(255,215,0,0.12),rgba(255,107,53,0.08));border:1.5px solid rgba(255,215,0,0.55);border-radius:11px;padding:13px 14px;margin-bottom:14px;">
+                <div class="roulette-admin-write" style="background:linear-gradient(135deg,rgba(255,215,0,0.12),rgba(255,107,53,0.08));border:1.5px solid rgba(255,215,0,0.55);border-radius:11px;padding:13px 14px;margin-bottom:14px;">
                     <div style="color:#ffd700;font-weight:900;font-size:12px;letter-spacing:0.6px;margin-bottom:6px;">💰 BUDGET DIARIO (distribuido a lo largo del día)</div>
                     <div style="color:#bbb;font-size:11px;margin-bottom:9px;line-height:1.5;">Tope de plata a regalar por día. Se reparte parejo en 24h: si a las 12hs ya se gastó el 50%, los próximos ganadores se fuerzan a SIN PREMIO hasta que avance el día.</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:9px;">
@@ -1025,7 +1036,7 @@
                 <!-- Test del giro: simulación que no afecta el spin real
                      del user ni acredita plata. Sirve para que el owner
                      vea qué premio le habría salido + cómo se ve el flow. -->
-                <div style="background:linear-gradient(135deg,rgba(0,212,255,0.10),rgba(155,48,255,0.08));border:1.5px dashed rgba(0,212,255,0.50);border-radius:11px;padding:13px 14px;margin-bottom:14px;">
+                <div class="roulette-admin-write" style="background:linear-gradient(135deg,rgba(0,212,255,0.10),rgba(155,48,255,0.08));border:1.5px dashed rgba(0,212,255,0.50);border-radius:11px;padding:13px 14px;margin-bottom:14px;">
                     <div style="color:#00d4ff;font-weight:900;font-size:12px;letter-spacing:0.6px;margin-bottom:6px;">🧪 PROBAR GIRO (simulación)</div>
                     <div style="color:#bbb;font-size:11px;margin-bottom:9px;line-height:1.5;">Tirá un giro de prueba a nombre de un usuario. No le afecta su giro real ni acredita plata — solo te muestra qué premio le habría salido con las probabilidades vigentes.</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -1037,7 +1048,7 @@
 
                 <!-- Reiniciar la ruleta del día: borra los giros de HOY
                      para que todos los que ya giraron puedan girar de nuevo. -->
-                <div style="background:linear-gradient(135deg,rgba(255,60,60,0.10),rgba(255,107,53,0.06));border:1.5px solid rgba(255,60,60,0.50);border-radius:11px;padding:13px 14px;margin-bottom:14px;">
+                <div class="roulette-admin-write" style="background:linear-gradient(135deg,rgba(255,60,60,0.10),rgba(255,107,53,0.06));border:1.5px solid rgba(255,60,60,0.50);border-radius:11px;padding:13px 14px;margin-bottom:14px;">
                     <div style="color:#ff6060;font-weight:900;font-size:12px;letter-spacing:0.6px;margin-bottom:6px;">🔄 REINICIAR RULETA DIARIA</div>
                     <div style="color:#bbb;font-size:11px;margin-bottom:9px;line-height:1.5;">Borra los giros de HOY. Todos los que ya giraron van a poder volver a girar. Los premios ya acreditados no se tocan. Usalo cuando quieras reabrir la ruleta en el día.</div>
                     <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#fff;margin-bottom:9px;">
