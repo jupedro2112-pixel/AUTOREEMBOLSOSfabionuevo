@@ -2767,15 +2767,19 @@ async function rouletteTestSpin() {
 
 async function loadRouletteAdmin() {
     const days = parseInt((document.getElementById('rouletteDays') || {}).value || '14', 10) || 14;
+    // Término del buscador de usuarios (match parcial server-side).
+    const searchUser = ((document.getElementById('rouletteSearchUser') || {}).value || '').trim();
     const body = document.getElementById('rouletteAdminBody');
     if (!body) return;
     body.innerHTML = '<div style="color:#aaa;text-align:center;padding:24px;">⏳ Cargando…</div>';
     // Cargar budget en paralelo (no bloqueante).
     loadRouletteBudget();
     try {
+        const historyUrl = '/api/admin/roulette/history?pageSize=100'
+            + (searchUser ? '&username=' + encodeURIComponent(searchUser) : '');
         const [statsResp, historyResp, errorsResp] = await Promise.all([
             authFetch('/api/admin/roulette/stats?days=' + days),
-            authFetch('/api/admin/roulette/history?pageSize=100'),
+            authFetch(historyUrl),
             authFetch('/api/admin/roulette/credit-errors-summary?hours=72')
         ]);
         const stats = await statsResp.json();
@@ -2879,10 +2883,17 @@ async function loadRouletteAdmin() {
         }
 
         // === Historial reciente ===
-        html += '<h3 style="color:#ffd700;font-size:12px;margin:18px 0 8px;letter-spacing:1.5px;text-transform:uppercase;">🏆 Quién ganó qué (últimos 100)</h3>';
         const items = (history && history.items) || [];
+        if (searchUser) {
+            const totalFound = (history && history.total) || items.length;
+            html += '<h3 style="color:#ffd700;font-size:12px;margin:18px 0 8px;letter-spacing:1.5px;text-transform:uppercase;">🔍 Resultados para "' + escapeHtml(searchUser) + '" (' + totalFound + ')</h3>';
+        } else {
+            html += '<h3 style="color:#ffd700;font-size:12px;margin:18px 0 8px;letter-spacing:1.5px;text-transform:uppercase;">🏆 Quién ganó qué (últimos 100)</h3>';
+        }
         if (items.length === 0) {
-            html += '<div style="color:#aaa;text-align:center;padding:20px;background:rgba(255,255,255,0.03);border-radius:8px;">Todavía nadie giró la ruleta.</div>';
+            html += '<div style="color:#aaa;text-align:center;padding:20px;background:rgba(255,255,255,0.03);border-radius:8px;">'
+                + (searchUser ? 'No hay giros de un usuario que contenga "' + escapeHtml(searchUser) + '".' : 'Todavía nadie giró la ruleta.')
+                + '</div>';
         } else {
             html += '<div style="background:rgba(0,0,0,0.20);border-radius:8px;overflow:hidden;max-height:60vh;overflow-y:auto;">';
             html += '<table style="width:100%;border-collapse:collapse;font-size:11.5px;">';
@@ -2936,6 +2947,13 @@ async function loadRouletteAdmin() {
     } catch (e) {
         body.innerHTML = '<div style="color:#ff8080;text-align:center;padding:14px;">Error de conexión: ' + escapeHtml(e.message || '') + '</div>';
     }
+}
+
+// Limpia el buscador de usuarios y recarga el historial completo.
+function clearRouletteSearch() {
+    const el = document.getElementById('rouletteSearchUser');
+    if (el) el.value = '';
+    loadRouletteAdmin();
 }
 
 async function retryRouletteCredit(spinId) {

@@ -20727,7 +20727,16 @@ app.get('/api/admin/roulette/history', authMiddleware, rouletteViewAccessMiddlew
     const filter = {};
     if (req.query.status) filter.status = String(req.query.status);
     if (req.query.minPrize) filter.prizeARS = { $gte: Number(req.query.minPrize) };
-    if (req.query.username) filter.username = String(req.query.username).toLowerCase();
+    // Búsqueda por usuario: match PARCIAL case-insensitive (contiene), para
+    // que el buscador del panel encuentre "atojuan" tipeando "ato". Se escapan
+    // los metacaracteres de regex para que no rompan ni permitan inyección.
+    if (req.query.username) {
+      const q = String(req.query.username).trim();
+      if (q) {
+        const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        filter.username = { $regex: safe, $options: 'i' };
+      }
+    }
 
     const [items, total] = await Promise.all([
       DailyRouletteSpin.find(filter)
