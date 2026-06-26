@@ -2643,7 +2643,7 @@
         </div>
         <style>
             .home-promo-banner {
-                order: -16.5; flex-shrink: 0;
+                order: -18; flex-shrink: 0;
                 width: calc(100% - 24px); max-width: 560px; margin: 0 auto 6px;
                 background: linear-gradient(135deg, rgba(212,175,55,0.14), rgba(37,211,102,0.06));
                 border: 1px solid rgba(212,175,55,0.38); border-radius: 10px;
@@ -6674,6 +6674,7 @@
         #chatScreen #topRefreshBanner,
         #chatScreen #complaintsBookBtn,
         #chatScreen #userCommunityBox,
+        #chatScreen #userLineVigenteBox,
         #chatScreen #giveawayCard,
         #chatScreen #telegramQuickJoinBtn,
         #chatScreen #rouletteHomeCard,
@@ -6709,8 +6710,8 @@
     <button id="topRouletteBtn" type="button" onclick="window.VIP&&VIP.roulette&&VIP.roulette.open&&VIP.roulette.open()" aria-label="Ruleta diaria"><span class="tr-icon">🎰</span><span class="tr-lbl">RULETA</span></button>
     <style>
         #topRouletteBtn {
-            position: fixed; top: calc(max(env(safe-area-inset-top), 10px) + 52px); left: 50%; transform: translateX(-50%);
-            z-index: 9998; border-radius: 11px; padding: 7px 16px;
+            position: fixed; top: max(env(safe-area-inset-top), 10px); left: calc(max(env(safe-area-inset-left), 10px) + 96px); transform: none;
+            z-index: 9998; border-radius: 11px; padding: 7px 13px;
             background: linear-gradient(135deg,#7c00cc,#b400ff); color: #fff;
             border: 1.5px solid rgba(255,215,0,0.65); cursor: pointer;
             box-shadow: 0 4px 14px rgba(0,0,0,0.5);
@@ -6867,7 +6868,13 @@
                 if (head && u) head.textContent = '👤 ' + u;
             } catch (_) {}
 
-            // Acciones rápidas: Info + Soporte (WhatsApp).
+            // Saldo ARRIBA del menú (con su monto). Reparentamos la card de saldo.
+            const saldoSect = document.createElement('div');
+            saldoSect.innerHTML = '<div class="menu-section-title">💰 Tu saldo</div>';
+            body.appendChild(saldoSect);
+            try { const bal = document.getElementById('userBalanceCard'); if (bal && bal.parentElement !== body) body.appendChild(bal); } catch (_) {}
+
+            // Información del servicio (abierta).
             const actions = document.createElement('div');
             actions.innerHTML =
                 '<div class="menu-section-title">Información del servicio</div>'
@@ -6885,9 +6892,9 @@
             // Reseñas: el resumen/promedio (reviewMiniSummary) y el toggle quedan
             // en el HOME; el feed se ve MAXIMIZADO. El formulario va al menú.
             // Menú limpio: solo lo esencial. El resto se oculta (CSS más abajo).
+            // (saldo ya se movió arriba; número/soporte se oculta).
             const moveIds = [
-                'userLineVigenteBox', 'userBalanceCard', 'welcomeBonusCard',
-                'redeemCodeHomeCard', 'reviewFormCard'
+                'welcomeBonusCard', 'redeemCodeHomeCard', 'reviewFormCard'
             ];
             const sect = document.createElement('div');
             sect.innerHTML = '<div class="menu-section-title">Tu cuenta</div>';
