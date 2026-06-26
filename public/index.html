@@ -6642,8 +6642,11 @@
            ============================================================ */
         /* HOME = solo reembolsos (arriba) + chat (grande). El resto se mueve
            al menú deslizante por JS (menuDrawer). */
-        #chatScreen .refunds-welcome     { order: -20 !important; }
+        /* Sacar el título "Reclamá tu reembolso disponible" (gana espacio para el chat). */
+        #chatScreen .refunds-welcome     { display: none !important; }
         #chatScreen .header              { order: -19 !important; margin-top: 0 !important; }
+        /* Opiniones ABAJO del chat (visible, no recortada). */
+        #chatScreen .reviews-drawer-toggle { order: -16 !important; flex-shrink: 0 !important; margin: 0 auto 6px !important; }
         /* Chat MAXIMIZADO: llena todo el viewport bajo los reembolsos, con el
            input SIEMPRE visible (los mensajes scrollean adentro). Clave:
            min-height:0 en los items flex para que no desborden ni recorten. */
@@ -6668,6 +6671,14 @@
         #chatScreen #reviewMiniSummary,
         #chatScreen #quinielaBanner,
         #chatScreen #notifCheckCard { display: none !important; }
+
+        /* Reembolsos compactos en FILA (3 al lado) → más espacio para el chat. */
+        #chatScreen .header-center { flex-direction: row !important; gap: 6px !important; align-items: stretch !important; }
+        #chatScreen .header-center .refund-btn { flex: 1 1 0 !important; min-width: 0 !important; min-height: 56px !important; padding: 8px 4px !important; }
+        #chatScreen .header-center .refund-btn .refund-label-full { display: none !important; }
+        #chatScreen .header-center .refund-btn .refund-label-short { display: block !important; font-size: 11px !important; }
+        #chatScreen .header-center .refund-btn .refund-amount { font-size: 14px !important; }
+        #chatScreen .header-center .refund-btn .refund-timer { font-size: 9px !important; }
 
         /* Colores distintos por tipo de reembolso (diferenciados). */
         #chatScreen .header-center .refund-btn.daily   { background: linear-gradient(180deg,#2a2410,#171206) !important; border-color:#f0c14b !important; }
@@ -6826,9 +6837,13 @@
             // Acciones rápidas: Info + Soporte (WhatsApp).
             const actions = document.createElement('div');
             actions.innerHTML =
-                '<div class="menu-section-title">Accesos</div>'
-                + '<button type="button" class="menu-item-btn" onclick="window.openServiceInfo&&window.openServiceInfo()">ℹ️ Información del servicio</button>'
-                + '<a class="menu-item-btn" href="https://wa.link/metawin2026" target="_blank" rel="noopener">💬 Soporte por WhatsApp</a>';
+                '<div class="menu-section-title">Información del servicio</div>'
+                + '<div style="display:flex;flex-direction:column;gap:8px;color:#ddd;font-size:12.8px;line-height:1.5;">'
+                +   '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:10px 12px;">💸 <strong style="color:#ffd700;">Reembolsos automáticos</strong> sobre lo que cargás (diario, semanal y mensual).</div>'
+                +   '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:10px 12px;">🏆 <strong style="color:#ffd700;">Niveles:</strong> cuanto más cargás en el mes, más alto tu % de reembolso. Se reinicia cada mes.</div>'
+                +   '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:10px 12px;">💳 <strong style="color:#25d366;">Cargás desde acá mismo</strong>, por el chat. Estamos mudando todo de WhatsApp a esta página.</div>'
+                +   '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:10px 12px;">📲 <strong style="color:#ffd700;">Instalá la app</strong> y activá notificaciones para bonos y novedades.</div>'
+                + '</div>';
             body.appendChild(actions);
 
             // Reparentar las tarjetas del home al menú (mantienen su id + JS).
@@ -6839,7 +6854,7 @@
             // Menú limpio: solo lo esencial. El resto se oculta (CSS más abajo).
             const moveIds = [
                 'userLineVigenteBox', 'userBalanceCard', 'welcomeBonusCard',
-                'redeemCodeHomeCard', 'reviewsDrawerToggle', 'reviewFormCard'
+                'redeemCodeHomeCard', 'reviewFormCard'
             ];
             const sect = document.createElement('div');
             sect.innerHTML = '<div class="menu-section-title">Tu cuenta</div>';
