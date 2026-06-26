@@ -6657,9 +6657,16 @@
            input SIEMPRE visible (los mensajes scrollean adentro). Clave:
            min-height:0 en los items flex para que no desborden ni recorten. */
         #chatScreen.chat-screen:not(.hidden) { height: 100dvh !important; min-height: 100dvh !important; max-height: 100dvh !important; overflow: hidden !important; padding-top: calc(max(env(safe-area-inset-top), 8px) + 40px) !important; }
-        #chatScreen .support-chat-inline { order: -17 !important; display: flex !important; flex: 1 1 auto !important; min-height: 0 !important; overflow: hidden !important; margin: 8px auto !important; }
+        #chatScreen .support-chat-inline { order: -17 !important; display: flex !important; flex: 1 1 auto !important; min-height: 0 !important; overflow: hidden !important; margin: 4px auto !important; }
         #chatScreen .support-chat-inline .scp-messages { flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; max-height: none !important; }
         #chatScreen .support-chat-inline .scp-input-row { flex-shrink: 0 !important; }
+        /* Compactar lo de alrededor para que el chat sea AÚN más grande. */
+        #chatScreen .support-chat-inline .scp-header { padding: 7px 12px !important; }
+        #chatScreen .support-chat-inline .scp-title-sub { display: none !important; }
+        #chatScreen .home-promo-banner { padding: 6px 10px !important; font-size: 11px !important; line-height: 1.35 !important; margin: 2px auto 4px !important; }
+        #chatScreen .reviews-drawer-toggle { padding: 8px 14px !important; margin: 0 auto 4px !important; }
+        #chatScreen.chat-screen:not(.hidden) { padding-top: calc(max(env(safe-area-inset-top), 8px) + 34px) !important; }
+        #chatScreen .header-center .refund-btn { min-height: 50px !important; }
         /* Sacar "Total devuelto a jugadores" (la plata regalada). */
         #chatScreen #giveawayTotalLine { display: none !important; }
         /* Home limpio: ocultar banners sueltos para que el chat sea lo único bajo los reembolsos. */
