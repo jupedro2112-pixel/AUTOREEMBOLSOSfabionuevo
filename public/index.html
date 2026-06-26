@@ -6593,8 +6593,10 @@
            al menú deslizante por JS (menuDrawer). */
         #chatScreen .refunds-welcome     { order: -20 !important; }
         #chatScreen .header              { order: -19 !important; margin-top: 0 !important; }
+        /* Canal Telegram/WhatsApp arriba del chat (en el home). */
+        #chatScreen #userCommunityBox    { order: -18 !important; }
         /* Chat MAXIMIZADO: crece para ocupar todo el espacio bajo los reembolsos. */
-        #chatScreen .support-chat-inline { order: -18 !important; display: flex !important; flex: 1 1 auto !important; margin-bottom: 6px !important; }
+        #chatScreen .support-chat-inline { order: -17 !important; display: flex !important; flex: 1 1 auto !important; margin-bottom: 6px !important; }
         #chatScreen .support-chat-inline .scp-messages { flex: 1 1 auto !important; height: auto !important; min-height: 360px !important; }
         /* Sacar "Total devuelto a jugadores" (la plata regalada). */
         #chatScreen #giveawayTotalLine { display: none !important; }
@@ -6717,6 +6719,7 @@
                     + '</div>'
                     + bar
                     + '<div style="color:#778;font-size:10.5px;margin-top:10px;border-top:1px dashed rgba(255,255,255,0.10);padding-top:8px;">🔄 El nivel se calcula por lo cargado en el mes y <strong>se reinicia cada mes</strong>.</div>'
+                    + '<button type="button" onclick="window.openLevelsInfo&&window.openLevelsInfo()" style="width:100%;margin-top:10px;background:rgba(212,175,55,0.10);border:1px solid rgba(212,175,55,0.40);color:#f0d27a;border-radius:9px;padding:9px;font-weight:800;font-size:12px;cursor:pointer;">ℹ️ ¿Cómo funcionan los niveles?</button>'
                     + '</div>';
             } catch (_) { /* ignore */ }
         }
@@ -6743,13 +6746,15 @@
             const actions = document.createElement('div');
             actions.innerHTML =
                 '<div class="menu-section-title">Accesos</div>'
-                + '<button type="button" class="menu-item-btn" onclick="window.openInfoImportant&&openInfoImportant()">ℹ️ Información importante</button>'
+                + '<button type="button" class="menu-item-btn" onclick="window.openServiceInfo&&window.openServiceInfo()">ℹ️ Información del servicio</button>'
                 + '<a class="menu-item-btn" href="https://wa.link/metawin2026" target="_blank" rel="noopener">💬 Soporte por WhatsApp</a>';
             body.appendChild(actions);
 
             // Reparentar las tarjetas del home al menú (mantienen su id + JS).
+            // OJO: userCommunityBox (telegram/canal) NO se mueve — va en el
+            // home, arriba del chat (pedido del dueño).
             const moveIds = [
-                'userLineVigenteBox', 'userCommunityBox', 'userBalanceCard',
+                'userLineVigenteBox', 'userBalanceCard',
                 'giveawayCard', 'welcomeBonusCard', 'redeemCodeHomeCard',
                 'telegramQuickJoinBtn', 'rouletteHomeCard', 'rouletteRecentWinnersCard',
                 'backupPhoneCard', 'reviewsDrawerToggle', 'reviewMiniSummary',
@@ -6775,6 +6780,60 @@
         document.addEventListener('DOMContentLoaded', function () {
             setTimeout(function () { try { buildMenu(); refreshMenuLevel(); } catch (_) {} }, 600);
         });
+    })();
+    </script>
+
+    <!-- Modal: Información del servicio (abre desde el menú) -->
+    <div id="serviceInfoModal" style="display:none;position:fixed;inset:0;z-index:27500;background:rgba(0,0,0,0.86);align-items:center;justify-content:center;padding:16px;overflow-y:auto;" onclick="if(event.target===this)window.closeServiceInfo&&window.closeServiceInfo()">
+        <div style="max-width:420px;width:100%;background:linear-gradient(180deg,#171720,#0c0c12);border:1px solid rgba(212,175,55,0.45);border-radius:16px;padding:20px;box-shadow:0 16px 50px rgba(0,0,0,0.7);max-height:90vh;overflow-y:auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="margin:0;color:#ffd700;font-size:18px;font-weight:900;">ℹ️ Información del servicio</h3>
+                <button type="button" onclick="window.closeServiceInfo&&window.closeServiceInfo()" style="background:none;border:none;color:#999;font-size:24px;cursor:pointer;line-height:1;">×</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:9px;color:#ddd;font-size:13.5px;line-height:1.55;">
+                <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:11px 13px;">💸 <strong style="color:#ffd700;">Reembolsos automáticos</strong> sobre lo que cargás (diario, semanal y mensual).</div>
+                <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:11px 13px;">🏆 <strong style="color:#ffd700;">Niveles:</strong> cuanto más cargás en el mes, más alto es tu % de reembolso. Se reinicia cada mes.</div>
+                <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:11px 13px;">💳 <strong style="color:#25d366;">Cargás desde acá mismo</strong>, por el chat. Estamos mudando todo de WhatsApp a esta página.</div>
+                <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:11px 13px;">💬 <strong style="color:#ffd700;">Soporte</strong> por el chat o WhatsApp, cuando lo necesites.</div>
+                <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:11px 13px;">📲 <strong style="color:#ffd700;">Instalá la app</strong> y activá notificaciones para enterarte de bonos y novedades.</div>
+            </div>
+            <button type="button" onclick="window.closeServiceInfo&&window.closeServiceInfo()" style="width:100%;margin-top:14px;background:linear-gradient(135deg,#d4af37,#c8932a);color:#1a1408;border:none;padding:12px;border-radius:10px;font-weight:900;font-size:14px;cursor:pointer;">Entendido</button>
+        </div>
+    </div>
+
+    <!-- Modal: Cómo funcionan los niveles (abre desde la tarjeta de nivel) -->
+    <div id="levelsInfoModal" style="display:none;position:fixed;inset:0;z-index:27500;background:rgba(0,0,0,0.86);align-items:center;justify-content:center;padding:16px;overflow-y:auto;" onclick="if(event.target===this)window.closeLevelsInfo&&window.closeLevelsInfo()">
+        <div style="max-width:420px;width:100%;background:linear-gradient(180deg,#171720,#0c0c12);border:1px solid rgba(212,175,55,0.45);border-radius:16px;padding:20px;box-shadow:0 16px 50px rgba(0,0,0,0.7);max-height:90vh;overflow-y:auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <h3 style="margin:0;color:#ffd700;font-size:18px;font-weight:900;">🏆 Niveles</h3>
+                <button type="button" onclick="window.closeLevelsInfo&&window.closeLevelsInfo()" style="background:none;border:none;color:#999;font-size:24px;cursor:pointer;line-height:1;">×</button>
+            </div>
+            <p style="color:#cfd3dc;font-size:12.5px;line-height:1.5;margin:0 0 12px;">Tu nivel depende de <strong style="color:#ffd700;">cuánto cargás en el mes</strong>. Cuanto más alto el nivel, mejores son tus reembolsos. <strong>Se reinicia cada mes.</strong></p>
+            <div style="overflow:hidden;border-radius:10px;border:1px solid rgba(255,255,255,0.10);">
+                <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                    <thead><tr style="background:rgba(212,175,55,0.12);color:#ffd700;text-align:left;">
+                        <th style="padding:7px 9px;">Nivel</th><th style="padding:7px 9px;">Cargado/mes</th><th style="padding:7px 6px;text-align:center;">D</th><th style="padding:7px 6px;text-align:center;">S</th><th style="padding:7px 6px;text-align:center;">M</th>
+                    </tr></thead>
+                    <tbody style="color:#ddd;">
+                        <tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:7px 9px;font-weight:800;">1</td><td style="padding:7px 9px;">hasta $50k</td><td style="text-align:center;">5%</td><td style="text-align:center;">3%</td><td style="text-align:center;">2%</td></tr>
+                        <tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:7px 9px;font-weight:800;">2</td><td style="padding:7px 9px;">$50k–$100k</td><td style="text-align:center;">6%</td><td style="text-align:center;">4%</td><td style="text-align:center;">3%</td></tr>
+                        <tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:7px 9px;font-weight:800;">3</td><td style="padding:7px 9px;">$100k–$200k</td><td style="text-align:center;">7%</td><td style="text-align:center;">5%</td><td style="text-align:center;">3%</td></tr>
+                        <tr style="border-top:1px solid rgba(255,255,255,0.06);"><td style="padding:7px 9px;font-weight:800;">4</td><td style="padding:7px 9px;">$200k–$1M</td><td style="text-align:center;">8%</td><td style="text-align:center;">5%</td><td style="text-align:center;">4%</td></tr>
+                        <tr style="border-top:1px solid rgba(255,255,255,0.06);background:rgba(212,175,55,0.06);"><td style="padding:7px 9px;font-weight:800;color:#ffd700;">5</td><td style="padding:7px 9px;">+$1M</td><td style="text-align:center;color:#ffd700;">10%</td><td style="text-align:center;">4%</td><td style="text-align:center;">4%</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div style="color:#778;font-size:10.5px;margin-top:8px;">D = diario · S = semanal · M = mensual (sobre tu pérdida neta del período).</div>
+            <button type="button" onclick="window.closeLevelsInfo&&window.closeLevelsInfo()" style="width:100%;margin-top:14px;background:linear-gradient(135deg,#d4af37,#c8932a);color:#1a1408;border:none;padding:12px;border-radius:10px;font-weight:900;font-size:14px;cursor:pointer;">Entendido</button>
+        </div>
+    </div>
+    <script>
+    (function () {
+        function closeDrawer() { try { const d=document.getElementById('menuDrawer'),o=document.getElementById('menuDrawerOverlay'); if(d)d.classList.remove('open'); if(o)o.classList.remove('open'); } catch(_){} }
+        window.openServiceInfo = function(){ closeDrawer(); const m=document.getElementById('serviceInfoModal'); if(m)m.style.display='flex'; };
+        window.closeServiceInfo = function(){ const m=document.getElementById('serviceInfoModal'); if(m)m.style.display='none'; };
+        window.openLevelsInfo = function(){ closeDrawer(); const m=document.getElementById('levelsInfoModal'); if(m)m.style.display='flex'; };
+        window.closeLevelsInfo = function(){ const m=document.getElementById('levelsInfoModal'); if(m)m.style.display='none'; };
     })();
     </script>
 
