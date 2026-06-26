@@ -6568,6 +6568,21 @@
 
         /* Ruleta — banda de estado y bono: marco oro fino + profundidad. */
         #rouletteHomeCard > div { box-shadow: var(--pr-shadow) !important; }
+
+        /* ============================================================
+           ORDEN DEL HOME — prioridad arriba (visible al entrar).
+           Override final (gana a las reglas base y de media-query).
+           Quita el anclaje al fondo (margin-top:auto) del header.
+           Top → abajo: teléfono · número principal · bienvenida ·
+           reembolsos · chat · ruleta · reseñas (resto debajo).
+           ============================================================ */
+        #chatScreen .backup-phone-card { order: -10 !important; }
+        #chatScreen .user-line-vigente { order: -9 !important; }
+        #chatScreen .refunds-welcome   { order: -8 !important; }
+        #chatScreen .header            { order: -7 !important; margin-top: 0 !important; }
+        #chatScreen .support-chat-inline { order: -6 !important; }
+        #chatScreen #rouletteHomeCard  { order: -5 !important; }
+        #chatScreen .reviews-drawer-toggle { order: -4 !important; }
     </style>
 
     <!-- Lightbox para imágenes -->
