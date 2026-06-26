@@ -2623,6 +2623,10 @@
                     </div>
                 </div>
             </div>
+            <div class="scp-welcome">
+                🎁 <strong>Cargando desde acá tenés un 5%</strong> en todas tus cargas este mes.<br>
+                📲 Estamos mudando todo de WhatsApp a esta página — <strong>instalá la aplicación</strong>.
+            </div>
             <div id="chatMessages" class="scp-messages"></div>
             <div id="typingIndicator" class="scp-typing" style="display:none;"></div>
             <div id="sendingIndicator" class="scp-sending" style="display:none;">📎 Enviando archivo…</div>
@@ -2660,6 +2664,13 @@
                 height: 300px; overflow-y: auto; -webkit-overflow-scrolling: touch;
                 padding: 12px; display: flex; flex-direction: column; gap: 2px;
             }
+            .support-chat-inline .scp-welcome {
+                flex-shrink: 0; margin: 10px 12px 2px; padding: 10px 12px;
+                background: linear-gradient(135deg, rgba(212,175,55,0.16), rgba(37,211,102,0.07));
+                border: 1px solid rgba(212,175,55,0.40); border-radius: 10px;
+                color: #f0e6c8; font-size: 12.5px; line-height: 1.5; text-align: center;
+            }
+            .support-chat-inline .scp-welcome strong { color: #ffd700; }
             .support-chat-inline .scp-typing { padding: 0 14px 4px; color: #b9a9d6; font-size: 11.5px; font-style: italic; }
             .support-chat-inline .scp-sending { padding: 0 14px 4px; color: #ffd700; font-size: 11.5px; }
             .support-chat-inline .scp-input-row {
@@ -6582,9 +6593,17 @@
            al menú deslizante por JS (menuDrawer). */
         #chatScreen .refunds-welcome     { order: -20 !important; }
         #chatScreen .header              { order: -19 !important; margin-top: 0 !important; }
-        #chatScreen .support-chat-inline { order: -18 !important; display: flex !important; }
-        /* Chat más grande: ocupa buena parte de la pantalla. */
-        #chatScreen .support-chat-inline .scp-messages { height: 52vh !important; min-height: 340px !important; }
+        /* Chat MAXIMIZADO: crece para ocupar todo el espacio bajo los reembolsos. */
+        #chatScreen .support-chat-inline { order: -18 !important; display: flex !important; flex: 1 1 auto !important; margin-bottom: 6px !important; }
+        #chatScreen .support-chat-inline .scp-messages { flex: 1 1 auto !important; height: auto !important; min-height: 360px !important; }
+        /* Sacar "Total devuelto a jugadores" (la plata regalada). */
+        #chatScreen #giveawayTotalLine { display: none !important; }
+        /* Home limpio: ocultar banners sueltos para que el chat sea lo único bajo los reembolsos. */
+        #chatScreen .install-hero-card,
+        #chatScreen #notifBanner,
+        #chatScreen .promo-banner,
+        #chatScreen #topRefreshBanner,
+        #chatScreen #complaintsBookBtn { display: none !important; }
     </style>
 
     <!-- ============================================================
@@ -6755,6 +6774,42 @@
         // Construir apenas el DOM esté listo (los elementos del home son estáticos).
         document.addEventListener('DOMContentLoaded', function () {
             setTimeout(function () { try { buildMenu(); refreshMenuLevel(); } catch (_) {} }, 600);
+        });
+    })();
+    </script>
+
+    <!-- ============================================================
+         CARTEL DE BIENVENIDA / NOVEDAD — aparece al abrir la app
+         (una vez por sesión). Anuncia que ahora se carga desde la página.
+         ============================================================ -->
+    <div id="welcomeUpdateModal" style="display:none;position:fixed;inset:0;z-index:27000;background:rgba(0,0,0,0.86);align-items:center;justify-content:center;padding:18px;" onclick="if(event.target===this)window.closeWelcomeUpdate&&window.closeWelcomeUpdate()">
+        <div style="max-width:380px;width:100%;background:linear-gradient(180deg,#171720,#0c0c12);border:1px solid rgba(212,175,55,0.45);border-radius:18px;padding:24px 20px;text-align:center;box-shadow:0 16px 50px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.05);">
+            <div style="font-size:46px;line-height:1;margin-bottom:8px;">🎉</div>
+            <div style="color:#ffd700;font-weight:900;font-size:22px;letter-spacing:0.5px;margin-bottom:4px;">¡Bienvenido!</div>
+            <div style="display:inline-block;background:rgba(37,211,102,0.14);border:1px solid rgba(37,211,102,0.5);color:#25d366;font-weight:900;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;padding:4px 12px;border-radius:999px;margin-bottom:14px;">📢 Novedad</div>
+            <div style="color:#eee;font-size:14.5px;line-height:1.6;margin-bottom:16px;">
+                Actualizamos la página: ahora <strong style="color:#ffd700;">cargás desde acá mismo</strong> 💳<br>
+                Estamos mudando todo de WhatsApp a esta página — <strong style="color:#ffd700;">instalá la app</strong> para no perderte nada.
+            </div>
+            <button type="button" onclick="window.closeWelcomeUpdate&&window.closeWelcomeUpdate()" style="width:100%;background:linear-gradient(135deg,#d4af37,#c8932a);color:#1a1408;border:none;padding:13px;border-radius:11px;font-weight:900;font-size:15px;cursor:pointer;letter-spacing:0.5px;box-shadow:0 4px 14px rgba(212,175,55,0.4);">¡Empezar!</button>
+        </div>
+    </div>
+    <script>
+    (function () {
+        window.closeWelcomeUpdate = function () {
+            const m = document.getElementById('welcomeUpdateModal');
+            if (m) m.style.display = 'none';
+        };
+        // Mostrar una vez por sesión, apenas se abre la app (sobre el home).
+        document.addEventListener('DOMContentLoaded', function () {
+            setTimeout(function () {
+                try {
+                    if (sessionStorage.getItem('welcomeUpdateShown')) return;
+                    sessionStorage.setItem('welcomeUpdateShown', '1');
+                    const m = document.getElementById('welcomeUpdateModal');
+                    if (m) m.style.display = 'flex';
+                } catch (_) {}
+            }, 900);
         });
     })();
     </script>
