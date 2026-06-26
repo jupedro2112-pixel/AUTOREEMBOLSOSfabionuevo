@@ -2627,6 +2627,7 @@
                 🎁 <strong>Cargando desde acá tenés un 5% FIJO</strong> en todas tus cargas <strong>hasta agosto</strong>.<br>
                 📲 Estamos mudando todo de WhatsApp a esta página — <strong>instalá la aplicación</strong>.
             </div>
+            <a id="chatTelegramBtn" href="#" target="_blank" rel="noopener" style="display:none;">📣 Unite al canal de Telegram</a>
             <div id="chatBonusInfo" class="scp-info-banner" style="display:none;"></div>
             <div id="chatMessages" class="scp-messages"></div>
             <div id="typingIndicator" class="scp-typing" style="display:none;"></div>
@@ -2672,6 +2673,11 @@
                 color: #f0e6c8; font-size: 12.5px; line-height: 1.5; text-align: center;
             }
             .support-chat-inline .scp-welcome strong { color: #ffd700; }
+            .support-chat-inline #chatTelegramBtn {
+                flex-shrink: 0; align-self: center; margin: 4px auto 2px; padding: 6px 14px;
+                background: linear-gradient(135deg, #229ED9, #0088cc); color: #fff; text-decoration: none;
+                border-radius: 999px; font-size: 11.5px; font-weight: 800; box-shadow: 0 2px 8px rgba(34,158,217,0.4);
+            }
             .support-chat-inline .scp-info-banner {
                 flex-shrink: 0; margin: 6px 12px 0; padding: 9px 12px; border-radius: 10px;
                 font-size: 12.5px; line-height: 1.5; color: #eaeef5;
@@ -6641,7 +6647,7 @@
         /* Chat MAXIMIZADO: llena todo el viewport bajo los reembolsos, con el
            input SIEMPRE visible (los mensajes scrollean adentro). Clave:
            min-height:0 en los items flex para que no desborden ni recorten. */
-        #chatScreen.chat-screen:not(.hidden) { height: 100dvh !important; overflow: hidden !important; }
+        #chatScreen.chat-screen:not(.hidden) { height: 100dvh !important; min-height: 100dvh !important; max-height: 100dvh !important; overflow: hidden !important; padding-top: calc(max(env(safe-area-inset-top), 8px) + 40px) !important; }
         #chatScreen .support-chat-inline { order: -17 !important; display: flex !important; flex: 1 1 auto !important; min-height: 0 !important; overflow: hidden !important; margin: 8px auto !important; }
         #chatScreen .support-chat-inline .scp-messages { flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; max-height: none !important; }
         #chatScreen .support-chat-inline .scp-input-row { flex-shrink: 0 !important; }
@@ -6652,7 +6658,16 @@
         #chatScreen #notifBanner,
         #chatScreen .promo-banner,
         #chatScreen #topRefreshBanner,
-        #chatScreen #complaintsBookBtn { display: none !important; }
+        #chatScreen #complaintsBookBtn,
+        #chatScreen #userCommunityBox,
+        #chatScreen #giveawayCard,
+        #chatScreen #telegramQuickJoinBtn,
+        #chatScreen #rouletteHomeCard,
+        #chatScreen #rouletteRecentWinnersCard,
+        #chatScreen #backupPhoneCard,
+        #chatScreen #reviewMiniSummary,
+        #chatScreen #quinielaBanner,
+        #chatScreen #notifCheckCard { display: none !important; }
 
         /* Colores distintos por tipo de reembolso (diferenciados). */
         #chatScreen .header-center .refund-btn.daily   { background: linear-gradient(180deg,#2a2410,#171206) !important; border-color:#f0c14b !important; }
@@ -6821,12 +6836,10 @@
             // home, arriba del chat (pedido del dueño).
             // Reseñas: el resumen/promedio (reviewMiniSummary) y el toggle quedan
             // en el HOME; el feed se ve MAXIMIZADO. El formulario va al menú.
+            // Menú limpio: solo lo esencial. El resto se oculta (CSS más abajo).
             const moveIds = [
-                'userLineVigenteBox', 'userCommunityBox', 'userBalanceCard',
-                'giveawayCard', 'welcomeBonusCard', 'redeemCodeHomeCard',
-                'telegramQuickJoinBtn', 'rouletteHomeCard', 'rouletteRecentWinnersCard',
-                'backupPhoneCard', 'reviewFormCard', 'reviewsDrawerToggle',
-                'reviewMiniSummary', 'quinielaBanner', 'notifCheckCard'
+                'userLineVigenteBox', 'userBalanceCard', 'welcomeBonusCard',
+                'redeemCodeHomeCard', 'reviewsDrawerToggle', 'reviewFormCard'
             ];
             const sect = document.createElement('div');
             sect.innerHTML = '<div class="menu-section-title">Tu cuenta</div>';
@@ -6981,9 +6994,22 @@
                 }
             } catch (_) {}
         }
+        // Botón Telegram dentro del chat: toma el link de la comunidad cuando esté.
+        function wireChatTelegram() {
+            let n = 0;
+            (function loop() {
+                try {
+                    const tg = (window.VIP && VIP.state && (VIP.state.communityLink || VIP.state.communityLink2)) || '';
+                    const btn = document.getElementById('chatTelegramBtn');
+                    if (btn && tg) { btn.href = tg; btn.style.display = 'inline-block'; return; }
+                } catch (_) {}
+                if (n++ < 20) setTimeout(loop, 1000);
+            })();
+        }
         document.addEventListener('DOMContentLoaded', function () {
             let tries = 0;
             (function t() { if (tok()) { loadChatInfo(); } else if (tries++ < 12) { setTimeout(t, 1000); } })();
+            wireChatTelegram();
         });
     })();
     </script>
