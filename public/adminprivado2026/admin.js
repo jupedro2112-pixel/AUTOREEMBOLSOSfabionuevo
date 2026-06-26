@@ -255,6 +255,9 @@ function showApp() {
     // primer item del sidebar reorganizado. No tiene PIN, así que el admin
     // aterriza directo en datos útiles sin tener que ingresar clave.
     try { showSection('ingresos'); } catch (_) {}
+
+    // Badge de chats pendientes en el nav (solo admin full, no modos ?only=).
+    try { startChatBadgePoll(); } catch (_) {}
 }
 
 // ============================================
@@ -458,6 +461,7 @@ function showSection(sectionKey) {
         rafflesLightning: 'rafflesLightningSection',
         roulette: 'rouletteSection',
         notifCheck: 'notifCheckSection',
+        chat: 'chatSection',
         quiniela: 'quinielaSection',
         campaigns: 'campaignsSection',
         teams: 'teamsSection',
@@ -508,6 +512,8 @@ function showSection(sectionKey) {
         loadRouletteAdmin();
     } else if (sectionKey === 'notifCheck') {
         loadNotifCheckAdmin();
+    } else if (sectionKey === 'chat') {
+        loadChatAdmin();
     } else if (sectionKey === 'recontact') {
         loadRecontactSection();
     } else if (sectionKey === 'recontactConversions') {
@@ -578,6 +584,265 @@ function showSection(sectionKey) {
     } else if (sectionKey === 'notifsHistory') {
         loadNotifsHistory();
     }
+}
+
+// ============================================
+// CHAT / SOPORTE — bandeja del admin
+// Lista de conversaciones (izq) + hilo activo (der) + respuesta.
+// Reusa los endpoints REST de chat:
+//   GET  /api/conversations            → lista
+//   GET  /api/messages/:userId         → hilo (admin ve todo)
+//   POST /api/messages/send {receiverId} → responder
+//   POST /api/messages/read/:userId    → marcar leídos
+// El envío por REST ya emite new_message al usuario en vivo (socket) y
+// dispara push FCM si está offline (ver server.js /api/messages/send).
+// ============================================
+const _adminChat = {
+    activeUserId: null,
+    activeUsername: '',
+    conversations: [],
+    search: '',
+    listTimer: null,
+    threadTimer: null,
+    badgeTimer: null,
+    threadHash: '',
+};
+
+function _acEsc(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function _acTime(ts) {
+    try { return new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }); }
+    catch (_) { return ''; }
+}
+function _acDateLabel(ts) {
+    try { return new Date(ts).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Argentina/Buenos_Aires' }); }
+    catch (_) { return ''; }
+}
+function _acChatActive() {
+    const sec = document.getElementById('chatSection');
+    return sec && sec.classList.contains('active');
+}
+function _acStopTimers() {
+    if (_adminChat.listTimer) { clearInterval(_adminChat.listTimer); _adminChat.listTimer = null; }
+    if (_adminChat.threadTimer) { clearInterval(_adminChat.threadTimer); _adminChat.threadTimer = null; }
+}
+
+async function loadChatAdmin() {
+    _acStopTimers();
+    await refreshAdminConversations();
+    _adminChat.listTimer = setInterval(() => {
+        if (!_acChatActive()) { _acStopTimers(); return; }
+        refreshAdminConversations();
+    }, 7000);
+
+    // Wire del input (una sola vez): Enter envía, Shift+Enter salto de línea.
+    const input = document.getElementById('adminChatInput');
+    if (input && !input.dataset.wired) {
+        input.dataset.wired = '1';
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAdminMessage(); }
+        });
+        input.addEventListener('input', () => {
+            input.style.height = 'auto';
+            input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+        });
+    }
+}
+
+async function refreshAdminConversations() {
+    try {
+        const r = await authFetch('/api/conversations');
+        if (!r.ok) return;
+        const data = await r.json();
+        _adminChat.conversations = Array.isArray(data) ? data : [];
+        _adminChat.conversations.sort((a, b) => {
+            const ta = a.lastMessage ? new Date(a.lastMessage.timestamp).getTime() : 0;
+            const tb = b.lastMessage ? new Date(b.lastMessage.timestamp).getTime() : 0;
+            return tb - ta;
+        });
+        renderAdminConversations();
+        updateChatNavBadge();
+    } catch (_) { /* ignore */ }
+}
+
+function updateChatNavBadge() {
+    const total = _adminChat.conversations.reduce((s, c) => s + (c.unreadCount || 0), 0);
+    const badge = document.getElementById('chatNavBadge');
+    if (!badge) return;
+    if (total > 0) { badge.textContent = total > 99 ? '99+' : String(total); badge.style.display = 'inline-block'; }
+    else badge.style.display = 'none';
+}
+
+function filterAdminChats(q) {
+    _adminChat.search = (q || '').trim().toLowerCase();
+    renderAdminConversations();
+}
+
+function _acLastPreview(msg) {
+    if (!msg) return '';
+    if (msg.type === 'image') return '📸 Imagen';
+    if (msg.type === 'video') return '🎥 Video';
+    return (msg.senderRole === 'user' ? '' : '✓ ') + (msg.content || '');
+}
+
+function renderAdminConversations() {
+    const box = document.getElementById('adminChatConversations');
+    if (!box) return;
+    let list = _adminChat.conversations;
+    if (_adminChat.search) {
+        list = list.filter(c => (c.username || '').toLowerCase().includes(_adminChat.search)
+            || (c.accountNumber || '').toLowerCase().includes(_adminChat.search));
+    }
+    if (!list.length) {
+        box.innerHTML = '<div class="empty-state" style="padding:18px;">Sin conversaciones.</div>';
+        return;
+    }
+    box.innerHTML = list.map(c => {
+        const active = c.userId === _adminChat.activeUserId ? ' active' : '';
+        const badge = c.unreadCount > 0 ? `<span class="adminchat-conv-badge">${c.unreadCount > 99 ? '99+' : c.unreadCount}</span>` : '';
+        const preview = _acEsc(_acLastPreview(c.lastMessage)).slice(0, 46);
+        return `<div class="adminchat-conv${active}" onclick="openAdminChat('${_acEsc(c.userId)}')">
+            <div class="adminchat-conv-main">
+                <div class="adminchat-conv-name">${_acEsc(c.username || 'Desconocido')}</div>
+                <div class="adminchat-conv-last">${preview}</div>
+            </div>
+            ${badge}
+        </div>`;
+    }).join('');
+}
+
+async function openAdminChat(userId) {
+    _adminChat.activeUserId = userId;
+    const conv = _adminChat.conversations.find(c => c.userId === userId);
+    _adminChat.activeUsername = conv ? conv.username : '';
+    _adminChat.threadHash = '';
+
+    const header = document.getElementById('adminChatThreadHeader');
+    const composer = document.getElementById('adminChatComposer');
+    if (header) header.style.display = 'block';
+    if (composer) composer.style.display = 'flex';
+    const nameEl = document.getElementById('adminChatActiveName');
+    if (nameEl) nameEl.textContent = _adminChat.activeUsername || 'Usuario';
+    const metaEl = document.getElementById('adminChatActiveMeta');
+    if (metaEl) metaEl.textContent = (conv && conv.accountNumber) ? ('Cuenta ' + conv.accountNumber) : '';
+    renderAdminConversations();
+
+    await refreshAdminThread(true);
+
+    // Marcar como leídos y refrescar la lista para limpiar el badge.
+    try { await authFetch('/api/messages/read/' + encodeURIComponent(userId), { method: 'POST' }); } catch (_) {}
+    refreshAdminConversations();
+
+    if (_adminChat.threadTimer) clearInterval(_adminChat.threadTimer);
+    _adminChat.threadTimer = setInterval(() => {
+        if (!_acChatActive() || !_adminChat.activeUserId) { clearInterval(_adminChat.threadTimer); _adminChat.threadTimer = null; return; }
+        refreshAdminThread(false);
+    }, 4000);
+
+    const input = document.getElementById('adminChatInput');
+    if (input) input.focus();
+}
+
+async function refreshAdminThread(force) {
+    const userId = _adminChat.activeUserId;
+    if (!userId) return;
+    try {
+        const r = await authFetch('/api/messages/' + encodeURIComponent(userId) + '?limit=200');
+        if (!r.ok) return;
+        const data = await r.json();
+        const msgs = (data && data.messages) || [];
+        const hash = msgs.map(m => m.id).join(',');
+        if (hash === _adminChat.threadHash && !force) return;
+        _adminChat.threadHash = hash;
+        renderAdminThread(msgs);
+    } catch (_) { /* ignore */ }
+}
+
+function _acRenderMsg(m) {
+    let cls = 'ac-in';
+    if (m.senderRole === 'system') cls = 'ac-sys';
+    else if (m.senderRole !== 'user') cls = 'ac-out';
+    let inner;
+    if (m.type === 'image') inner = `<img src="${encodeURI(m.content)}" loading="lazy">`;
+    else if (m.type === 'video') inner = `<video src="${encodeURI(m.content)}" controls preload="metadata"></video>`;
+    else inner = _acEsc(m.content).replace(/\n/g, '<br>');
+    return `<div class="ac-msg ${cls}">${inner}<span class="ac-time">${_acTime(m.timestamp)}</span></div>`;
+}
+
+function renderAdminThread(msgs) {
+    const box = document.getElementById('adminChatMessages');
+    if (!box) return;
+    const sorted = msgs.slice().sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    const wasAtBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
+    let html = '';
+    let lastDate = '';
+    sorted.forEach(m => {
+        const dl = _acDateLabel(m.timestamp);
+        if (dl !== lastDate) { html += `<div class="ac-date">${_acEsc(dl)}</div>`; lastDate = dl; }
+        html += _acRenderMsg(m);
+    });
+    box.innerHTML = html || '<div class="adminchat-placeholder">Sin mensajes aún.</div>';
+    if (wasAtBottom) box.scrollTop = box.scrollHeight;
+}
+
+async function sendAdminMessage() {
+    const input = document.getElementById('adminChatInput');
+    const btn = document.getElementById('adminChatSendBtn');
+    const userId = _adminChat.activeUserId;
+    if (!input || !userId) return;
+    const content = input.value.trim();
+    if (!content) return;
+
+    if (btn) btn.disabled = true;
+    input.disabled = true;
+    try {
+        const r = await authFetch('/api/messages/send', {
+            method: 'POST',
+            body: JSON.stringify({ content, type: 'text', receiverId: userId })
+        });
+        if (r.ok) {
+            input.value = '';
+            input.style.height = 'auto';
+            await refreshAdminThread(true);
+            refreshAdminConversations();
+        } else {
+            let msg = 'No se pudo enviar el mensaje.';
+            try { const d = await r.json(); if (d && d.error) msg = d.error; } catch (_) {}
+            alert(msg);
+        }
+    } catch (_) {
+        alert('Error de conexión al enviar el mensaje.');
+    } finally {
+        if (btn) btn.disabled = false;
+        input.disabled = false;
+        input.focus();
+    }
+}
+
+// Poll global liviano del badge del nav (solo el contador de no leídos),
+// para que el admin vea chats pendientes esté en la sección que esté.
+function startChatBadgePoll() {
+    if (_adminChat.badgeTimer) return;
+    const tick = async () => {
+        // Si estamos en la sección de chat, refreshAdminConversations ya
+        // mantiene el badge — evitamos doble fetch.
+        if (_acChatActive()) return;
+        try {
+            const r = await authFetch('/api/conversations');
+            if (!r.ok) return;
+            const data = await r.json();
+            const total = (Array.isArray(data) ? data : []).reduce((s, c) => s + (c.unreadCount || 0), 0);
+            const badge = document.getElementById('chatNavBadge');
+            if (!badge) return;
+            if (total > 0) { badge.textContent = total > 99 ? '99+' : String(total); badge.style.display = 'inline-block'; }
+            else badge.style.display = 'none';
+        } catch (_) { /* ignore */ }
+    };
+    tick();
+    _adminChat.badgeTimer = setInterval(tick, 20000);
 }
 
 function ensureRefundDateDefaults(type) {

@@ -152,6 +152,10 @@
                     <span>🔔</span>
                     <span><strong>Test notificaciones</strong></span>
                 </a>
+                <a href="#" class="nav-item" data-section="chat" style="background:rgba(37,211,102,0.08);border-left:3px solid #25d366;">
+                    <span>💬</span>
+                    <span><strong>Chat / Soporte</strong> <span id="chatNavBadge" style="margin-left:auto;display:none;min-width:18px;height:18px;line-height:18px;text-align:center;background:#ff3030;color:#fff;font-size:10px;font-weight:900;border-radius:9px;padding:0 5px;box-sizing:border-box;">0</span></span>
+                </a>
                 <div style="height:18px;border-top:1px dashed rgba(255,255,255,0.10);margin:14px 0 6px;"></div>
                 <a href="#" class="nav-item" data-section="teams" data-protected-pin="teams" style="background:rgba(212,175,55,0.06);border-left:3px solid #d4af37;">
                     <span>📊</span>
@@ -849,6 +853,91 @@
                     <div class="empty-state">Cargá el reporte para ver los ingresos.</div>
                 </div>
             </section>
+
+            <!-- ============================================
+                 SECCIÓN: CHAT / SOPORTE
+                 Lista de conversaciones (izq) + hilo + respuesta (der).
+                 Reusa /api/conversations, /api/messages/:userId,
+                 /api/messages/send, /api/messages/read/:userId.
+                 ============================================ -->
+            <section id="chatSection" class="section">
+                <div class="panel-header">
+                    <h2>💬 Chat / Soporte</h2>
+                    <button class="refresh-btn" onclick="loadChatAdmin()" title="Actualizar conversaciones">🔄</button>
+                </div>
+                <div class="adminchat-wrap">
+                    <!-- Columna izquierda: conversaciones -->
+                    <div class="adminchat-list">
+                        <div class="adminchat-list-head">
+                            <input id="adminChatSearch" type="text" placeholder="🔎 Buscar usuario…" oninput="filterAdminChats(this.value)">
+                        </div>
+                        <div id="adminChatConversations" class="adminchat-conversations">
+                            <div class="empty-state" style="padding:18px;">Cargando conversaciones…</div>
+                        </div>
+                    </div>
+                    <!-- Columna derecha: hilo activo -->
+                    <div class="adminchat-thread">
+                        <div id="adminChatThreadHeader" class="adminchat-thread-head" style="display:none;">
+                            <div>
+                                <div id="adminChatActiveName" class="adminchat-active-name">—</div>
+                                <div id="adminChatActiveMeta" class="adminchat-active-meta"></div>
+                            </div>
+                        </div>
+                        <div id="adminChatMessages" class="adminchat-messages">
+                            <div class="adminchat-placeholder">Elegí una conversación de la izquierda para ver y responder.</div>
+                        </div>
+                        <div id="adminChatComposer" class="adminchat-composer" style="display:none;">
+                            <textarea id="adminChatInput" rows="1" placeholder="Escribí tu respuesta…" maxlength="2000"></textarea>
+                            <button id="adminChatSendBtn" type="button" onclick="sendAdminMessage()">Enviar</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <style>
+                .adminchat-wrap { display:flex; gap:14px; height:calc(100vh - 180px); min-height:420px; }
+                .adminchat-list { flex:0 0 300px; max-width:300px; display:flex; flex-direction:column;
+                    background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.08); border-radius:12px; overflow:hidden; }
+                .adminchat-list-head { padding:10px; border-bottom:1px solid rgba(255,255,255,0.08); }
+                .adminchat-list-head input { width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px;
+                    border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.06); color:#fff; font-size:13px; outline:none; }
+                .adminchat-conversations { flex:1; overflow-y:auto; }
+                .adminchat-conv { display:flex; align-items:center; gap:10px; padding:11px 12px; cursor:pointer;
+                    border-bottom:1px solid rgba(255,255,255,0.05); transition:background .12s; }
+                .adminchat-conv:hover { background:rgba(255,215,0,0.06); }
+                .adminchat-conv.active { background:rgba(37,211,102,0.12); border-left:3px solid #25d366; }
+                .adminchat-conv-main { flex:1; min-width:0; }
+                .adminchat-conv-name { color:#fff; font-weight:700; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+                .adminchat-conv-last { color:#9aa; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+                .adminchat-conv-badge { flex-shrink:0; min-width:20px; height:20px; line-height:20px; text-align:center;
+                    background:#ff3030; color:#fff; font-size:10.5px; font-weight:900; border-radius:10px; padding:0 6px; box-sizing:border-box; }
+                .adminchat-thread { flex:1; min-width:0; display:flex; flex-direction:column;
+                    background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.08); border-radius:12px; overflow:hidden; }
+                .adminchat-thread-head { flex-shrink:0; padding:12px 16px; border-bottom:1px solid rgba(255,255,255,0.08); background:rgba(0,0,0,0.2); }
+                .adminchat-active-name { color:#ffd700; font-weight:800; font-size:15px; }
+                .adminchat-active-meta { color:#9aa; font-size:11.5px; margin-top:2px; }
+                .adminchat-messages { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:8px; }
+                .adminchat-placeholder { margin:auto; color:#778; font-size:13px; text-align:center; }
+                .ac-msg { max-width:74%; padding:9px 13px; border-radius:14px; font-size:13.5px; line-height:1.4; word-wrap:break-word; white-space:pre-wrap; position:relative; }
+                .ac-msg .ac-time { display:block; font-size:10px; opacity:0.65; margin-top:4px; text-align:right; }
+                .ac-msg img, .ac-msg video { max-width:100%; max-height:240px; border-radius:8px; display:block; }
+                .ac-in  { align-self:flex-start; background:rgba(255,255,255,0.10); color:#fff; border-bottom-left-radius:4px; }
+                .ac-out { align-self:flex-end; background:linear-gradient(135deg,#25d366,#128c45); color:#fff; border-bottom-right-radius:4px; }
+                .ac-sys { align-self:center; background:rgba(255,215,0,0.12); color:#ffe9a8; font-size:12px; max-width:88%; text-align:center; }
+                .ac-date { align-self:center; color:#889; font-size:11px; margin:6px 0; }
+                .adminchat-composer { flex-shrink:0; display:flex; gap:8px; padding:10px; border-top:1px solid rgba(255,255,255,0.08); background:rgba(0,0,0,0.25); }
+                .adminchat-composer textarea { flex:1; resize:none; min-height:40px; max-height:120px; border-radius:10px;
+                    border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.06); color:#fff; padding:10px 12px; font-size:14px; font-family:inherit; outline:none; }
+                .adminchat-composer textarea:focus { border-color:rgba(37,211,102,0.5); }
+                .adminchat-composer button { flex-shrink:0; padding:0 20px; border:none; border-radius:10px; cursor:pointer;
+                    background:linear-gradient(135deg,#25d366,#128c45); color:#fff; font-weight:800; font-size:14px; }
+                .adminchat-composer button:hover { filter:brightness(1.1); }
+                .adminchat-composer button:disabled { opacity:0.5; cursor:default; }
+                @media (max-width: 760px) {
+                    .adminchat-wrap { flex-direction:column; height:auto; }
+                    .adminchat-list { flex:none; max-width:none; width:100%; height:240px; }
+                    .adminchat-thread { height:60vh; }
+                }
+            </style>
 
             <!-- ============================================
                  SECCIÓN: EQUIPAMIENTO POR USUARIO

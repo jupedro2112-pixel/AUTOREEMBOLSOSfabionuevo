@@ -1180,6 +1180,13 @@ VIP.auth = (function () {
                 // Refunds-only: pintar bienvenida + refrescar línea vigente
                 try { renderRefundsHomeUI(); } catch (_) { /* ignore */ }
                 refreshLinePhone();
+                // Chat de soporte: al recargar con sesión válida también
+                // mostramos el FAB y arrancamos la recepción en vivo.
+                try {
+                    if (VIP.chatWidget && typeof VIP.chatWidget.show === 'function') {
+                        VIP.chatWidget.show();
+                    }
+                } catch (_) { /* ignore */ }
             } else if (response.status === 401 || response.status === 403) {
                 // SOLO borramos el token si el server lo rechazo explicitamente
                 // como invalido. Antes lo borrabamos en cualquier non-200, lo
@@ -1224,6 +1231,12 @@ VIP.auth = (function () {
             }
         } catch (e) { /* ignore */ }
 
+        // Chat de soporte: ocultar el FAB/panel y cortar la recepción.
+        try {
+            if (VIP.chatWidget && typeof VIP.chatWidget.hide === 'function') {
+                VIP.chatWidget.hide();
+            }
+        } catch (_) { /* ignore */ }
         VIP.socket.stopMessagePolling();
         VIP.ui.stopBalancePolling();
         VIP.state.currentToken = null;
@@ -1324,11 +1337,15 @@ VIP.auth = (function () {
         }
 
         VIP.ui.showChatScreen();
-        // Solo inicializar el socket para recibir push_notification en vivo.
-        // Antes era startMessagePolling que llamaba a VIP.chat.loadMessages cada
-        // 30s — el chat ya no existe en esta version, asi que nos ahorramos
-        // ese fetch innecesario en cada user logueado.
-        VIP.socket.initSocket();
+        // Chat de soporte: mostrar el FAB flotante y arrancar la recepción en
+        // vivo + historial (startMessagePolling). chatWidget.show() internamente
+        // llama a VIP.socket.startMessagePolling(), que también inicializa el
+        // socket para los push_notification en vivo.
+        if (VIP.chatWidget && typeof VIP.chatWidget.show === 'function') {
+            VIP.chatWidget.show();
+        } else {
+            VIP.socket.initSocket();
+        }
         VIP.refunds.loadRefundStatus();
         VIP.ui.loadCanalInformativoUrl();
 

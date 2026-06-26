@@ -137,6 +137,10 @@ VIP.socket = (function () {
                 VIP.chat.addMessageToChat(message);
                 VIP.notifications.playNotificationSound();
 
+                // Badge del FAB de chat: si el panel está cerrado y el mensaje
+                // viene de un agente/sistema, subimos el contador de no leídos.
+                try { if (VIP.chatWidget) VIP.chatWidget.notifyIncoming(message); } catch (_) {}
+
                 const adminRoles = ['admin', 'depositor', 'withdrawer'];
                 const isFromAdmin = adminRoles.includes(message.senderRole);
                 // Solo mostrar notificación nativa cuando la pestaña NO está

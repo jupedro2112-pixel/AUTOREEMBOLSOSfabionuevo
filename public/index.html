@@ -4499,6 +4499,7 @@
     <script src="/js/auth.js" defer></script>
     <script src="/js/socket.js" defer></script>
     <script src="/js/chat.js" defer></script>
+    <script src="/js/chatWidget.js" defer></script>
     <script src="/js/refunds.js" defer></script>
     <script src="/js/reviews.js" defer></script>
     <script src="/js/raffles.js" defer></script>
@@ -6335,6 +6336,151 @@
         console.log('[PWA] Firebase y PWA inicializados correctamente');
     </script>
     
+    <!-- ============================================================
+         WIDGET DE CHAT / SOPORTE (usuario)
+         FAB flotante + panel. Reusa VIP.chat / VIP.socket (chatWidget.js).
+         Los ids #chatMessages / #messageInput / #typingIndicator /
+         #sendingIndicator son los que espera VIP.chat por contrato.
+         ============================================================ -->
+    <button id="chatFab" type="button" aria-label="Abrir chat de soporte" style="display:none;">
+        <span class="chat-fab-icon">💬</span>
+        <span id="chatFabBadge" class="chat-fab-badge" style="display:none;">0</span>
+    </button>
+    <div id="supportChatPanel" class="support-chat-panel" aria-hidden="true">
+        <div class="scp-header">
+            <div class="scp-title">
+                <span class="scp-dot"></span>
+                <div>
+                    <div class="scp-title-main">Soporte</div>
+                    <div class="scp-title-sub">Te respondemos por acá</div>
+                </div>
+            </div>
+            <button id="chatPanelClose" type="button" class="scp-close" aria-label="Cerrar chat">✕</button>
+        </div>
+        <div id="chatMessages" class="scp-messages"></div>
+        <div id="typingIndicator" class="scp-typing" style="display:none;"></div>
+        <div id="sendingIndicator" class="scp-sending" style="display:none;">📎 Enviando archivo…</div>
+        <div class="scp-input-row">
+            <button type="button" id="chatAttachBtn" class="scp-attach" title="Adjuntar imagen o video" aria-label="Adjuntar archivo">📎</button>
+            <input type="file" id="chatFileInput" accept="image/*,video/*" style="display:none;">
+            <textarea id="messageInput" class="scp-input" rows="1" placeholder="Escribí tu mensaje…" maxlength="2000"></textarea>
+            <button type="button" id="chatSendBtn" class="scp-send" aria-label="Enviar mensaje">➤</button>
+        </div>
+    </div>
+    <style>
+        /* ---- Botón flotante (FAB) ---- */
+        #chatFab {
+            position: fixed;
+            right: max(env(safe-area-inset-right), 16px);
+            bottom: max(env(safe-area-inset-bottom), 16px);
+            /* Por encima del contenido y la barra fija (z~9998), pero por debajo
+               de los modales full-screen (z 20000+) para no flotar sobre ellos. */
+            z-index: 15000;
+            width: 58px; height: 58px;
+            border: none; border-radius: 50%;
+            background: linear-gradient(135deg, #25d366 0%, #128c45 100%);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.45), 0 0 0 4px rgba(37,211,102,0.18);
+            cursor: pointer;
+            align-items: center; justify-content: center;
+            transition: transform .15s ease, opacity .15s ease;
+        }
+        #chatFab:hover { transform: scale(1.06); }
+        #chatFab:active { transform: scale(0.96); }
+        #chatFab.hidden-while-open { opacity: 0; pointer-events: none; }
+        #chatFab .chat-fab-icon { font-size: 26px; line-height: 1; }
+        #chatFab .chat-fab-badge {
+            position: absolute; top: -3px; right: -3px;
+            min-width: 20px; height: 20px; padding: 0 5px;
+            background: #ff3030; color: #fff;
+            font-size: 11px; font-weight: 900; line-height: 20px;
+            border-radius: 10px; box-sizing: border-box;
+            display: flex; align-items: center; justify-content: center;
+            border: 2px solid #0a0015;
+        }
+
+        /* ---- Panel de chat ---- */
+        .support-chat-panel {
+            position: fixed;
+            right: max(env(safe-area-inset-right), 14px);
+            bottom: calc(max(env(safe-area-inset-bottom), 16px) + 4px);
+            z-index: 15001;
+            width: 370px; max-width: calc(100vw - 24px);
+            height: 540px; max-height: calc(100dvh - 90px);
+            display: flex; flex-direction: column;
+            background: linear-gradient(180deg, #1a0033 0%, #0d0020 100%);
+            border: 1px solid rgba(255,215,0,0.22);
+            border-radius: 16px; overflow: hidden;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+            opacity: 0; transform: translateY(16px) scale(0.98);
+            pointer-events: none;
+            transition: opacity .18s ease, transform .18s ease;
+        }
+        .support-chat-panel.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+
+        .scp-header {
+            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; padding: 12px 14px;
+            background: linear-gradient(135deg, #2a0052 0%, #1a0033 100%);
+            border-bottom: 1px solid rgba(255,215,0,0.20);
+        }
+        .scp-title { display: flex; align-items: center; gap: 10px; }
+        .scp-dot { width: 9px; height: 9px; border-radius: 50%; background: #25d366; box-shadow: 0 0 8px #25d366; flex-shrink: 0; }
+        .scp-title-main { color: #ffd700; font-weight: 800; font-size: 14px; letter-spacing: .3px; }
+        .scp-title-sub { color: #b9a9d6; font-size: 11px; }
+        .scp-close {
+            background: rgba(255,255,255,0.08); border: none; color: #fff;
+            width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
+            font-size: 15px; line-height: 1; flex-shrink: 0;
+        }
+        .scp-close:hover { background: rgba(255,80,80,0.25); }
+
+        .scp-messages {
+            flex: 1; min-height: 0; overflow-y: auto;
+            padding: 12px; display: flex; flex-direction: column; gap: 2px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .scp-typing { padding: 0 14px 4px; color: #b9a9d6; font-size: 11.5px; font-style: italic; }
+        .scp-sending { padding: 0 14px 4px; color: #ffd700; font-size: 11.5px; }
+
+        .scp-input-row {
+            flex-shrink: 0;
+            display: flex; align-items: flex-end; gap: 8px;
+            padding: 10px; background: rgba(0,0,0,0.35);
+            border-top: 1px solid rgba(255,215,0,0.14);
+        }
+        .scp-attach, .scp-send {
+            flex-shrink: 0; width: 40px; height: 40px;
+            border: none; border-radius: 10px; cursor: pointer;
+            font-size: 18px; line-height: 1;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .scp-attach { background: rgba(255,255,255,0.08); color: #ddd; }
+        .scp-attach:hover { background: rgba(255,255,255,0.16); }
+        .scp-send { background: linear-gradient(135deg, #25d366, #128c45); color: #fff; font-weight: 900; }
+        .scp-send:hover { filter: brightness(1.1); }
+        .scp-input {
+            flex: 1; min-height: 40px; max-height: 120px;
+            resize: none; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.14);
+            background: rgba(255,255,255,0.06); color: #fff;
+            padding: 10px 12px; font-size: 14px; font-family: inherit;
+            line-height: 1.35; outline: none;
+        }
+        .scp-input::placeholder { color: #8a7caa; }
+        .scp-input:focus { border-color: rgba(255,215,0,0.45); }
+
+        @media (max-width: 480px) {
+            .support-chat-panel {
+                right: 8px; left: 8px; width: auto; max-width: none;
+                bottom: calc(max(env(safe-area-inset-bottom), 12px));
+                height: 72dvh; max-height: calc(100dvh - 70px);
+            }
+            #chatFab { width: 54px; height: 54px; }
+        }
+    </style>
+
     <!-- Lightbox para imágenes -->
     <div id="lightbox" class="lightbox" onclick="closeLightbox(event)">
         <button class="lightbox-close" onclick="closeLightbox(event)">✕</button>
