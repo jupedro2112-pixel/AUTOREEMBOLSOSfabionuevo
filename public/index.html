@@ -2515,7 +2515,7 @@
 
         <!-- Refunds-only: bloque de bienvenida (solo texto, sin logo) -->
         <div class="refunds-welcome">
-            <h2>Reclamá tu reembolso disponible <span style="font-size:11px;color:#25d366;">· v3</span></h2>
+            <h2>Reclamá tu reembolso disponible</h2>
             <p class="giveaway-total-line" id="giveawayTotalLine" style="display:none;">
                 💰 Total devuelto a jugadores con nuestra <strong>APP</strong> y <strong>notificaciones</strong>:
                 <strong id="giveawayTotalAmount" style="color:#25d366;">$0</strong>
@@ -6578,14 +6578,186 @@
            REEMBOLSOS (diario/semanal/mensual) · teléfono opcional (1 línea) ·
            chat · ruleta · reseñas (resto debajo).
            ============================================================ */
-        #chatScreen .user-line-vigente   { order: -14 !important; }
-        #chatScreen .support-chat-inline { order: -13 !important; display: flex !important; min-height: 380px !important; border: 2px solid #25d366 !important; }
-        #chatScreen .refunds-welcome     { order: -12 !important; }
-        #chatScreen .header              { order: -11 !important; margin-top: 0 !important; }
-        #chatScreen .backup-phone-card   { order: -10 !important; }
-        #chatScreen #rouletteHomeCard    { order: -5 !important; }
-        #chatScreen .reviews-drawer-toggle { order: -4 !important; }
+        /* HOME = solo reembolsos (arriba) + chat (grande). El resto se mueve
+           al menú deslizante por JS (menuDrawer). */
+        #chatScreen .refunds-welcome     { order: -20 !important; }
+        #chatScreen .header              { order: -19 !important; margin-top: 0 !important; }
+        #chatScreen .support-chat-inline { order: -18 !important; display: flex !important; }
+        /* Chat más grande: ocupa buena parte de la pantalla. */
+        #chatScreen .support-chat-inline .scp-messages { height: 52vh !important; min-height: 340px !important; }
     </style>
+
+    <!-- ============================================================
+         MENÚ DESLIZANTE — el home queda con SOLO reembolsos + chat; todo
+         lo demás (nivel, número principal, telegram, info, usuario,
+         comunidad, etc.) se mueve acá por JS (reparenting).
+         ============================================================ -->
+    <button id="menuHamburger" type="button" onclick="window.toggleMenuDrawer && window.toggleMenuDrawer()" aria-label="Abrir menú">☰ MENÚ</button>
+    <div id="menuDrawerOverlay" onclick="if(event.target===this)window.toggleMenuDrawer&&window.toggleMenuDrawer()"></div>
+    <aside id="menuDrawer" aria-hidden="true">
+        <div class="menu-drawer-head">
+            <span id="menuDrawerUser">Menú</span>
+            <button type="button" onclick="window.toggleMenuDrawer&&window.toggleMenuDrawer()" aria-label="Cerrar menú" class="menu-drawer-close">✕</button>
+        </div>
+        <div id="menuLevelCard" class="menu-level-card">Cargando tu nivel…</div>
+        <div id="menuDrawerBody"></div>
+    </aside>
+    <style>
+        #menuHamburger {
+            position: fixed; top: max(env(safe-area-inset-top), 10px); left: max(env(safe-area-inset-left), 10px);
+            z-index: 9999; background: linear-gradient(135deg,#d4af37,#c8932a); color: #1a1408;
+            border: none; border-radius: 999px; padding: 7px 14px; font-weight: 900; font-size: 12.5px;
+            letter-spacing: 0.5px; cursor: pointer; box-shadow: 0 3px 12px rgba(0,0,0,0.45);
+        }
+        #menuDrawerOverlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 26000;
+            opacity: 0; pointer-events: none; transition: opacity .2s ease;
+        }
+        #menuDrawerOverlay.open { opacity: 1; pointer-events: auto; }
+        #menuDrawer {
+            position: fixed; top: 0; left: 0; bottom: 0; z-index: 26001;
+            width: 86%; max-width: 360px;
+            background: linear-gradient(180deg, #14141b 0%, #0b0b10 100%);
+            border-right: 1px solid rgba(212,175,55,0.30);
+            box-shadow: 6px 0 30px rgba(0,0,0,0.6);
+            transform: translateX(-104%); transition: transform .24s ease;
+            display: flex; flex-direction: column;
+            padding: calc(max(env(safe-area-inset-top), 10px)) 0 max(env(safe-area-inset-bottom), 14px);
+            overflow: hidden;
+        }
+        #menuDrawer.open { transform: translateX(0); }
+        .menu-drawer-head {
+            flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; padding: 10px 16px 12px; border-bottom: 1px solid rgba(255,215,0,0.18);
+        }
+        #menuDrawerUser { color: #ffd700; font-weight: 800; font-size: 15px; }
+        .menu-drawer-close {
+            background: rgba(255,255,255,0.08); border: none; color: #fff; width: 32px; height: 32px;
+            border-radius: 8px; font-size: 16px; cursor: pointer; flex-shrink: 0;
+        }
+        .menu-level-card { flex-shrink: 0; margin: 12px 12px 6px; }
+        #menuDrawerBody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 12px 16px; }
+        /* Los elementos reparentados al menú: ancho full, sin order/margins raros */
+        #menuDrawerBody > * { order: 0 !important; max-width: none !important; width: 100% !important; margin: 0 0 10px !important; }
+        .menu-section-title { color: #8f96a3; font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; margin: 10px 2px 6px; }
+        .menu-item-btn {
+            display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); color: #fff;
+            border-radius: 10px; padding: 12px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer;
+            text-align: left; text-decoration: none; margin-bottom: 8px;
+        }
+        .menu-item-btn:hover { background: rgba(255,215,0,0.08); }
+    </style>
+    <script>
+    (function () {
+        let _menuBuilt = false;
+        window.toggleMenuDrawer = function () {
+            const d = document.getElementById('menuDrawer');
+            const o = document.getElementById('menuDrawerOverlay');
+            if (!d || !o) return;
+            const open = !d.classList.contains('open');
+            d.classList.toggle('open', open);
+            o.classList.toggle('open', open);
+            d.setAttribute('aria-hidden', open ? 'false' : 'true');
+            if (open) { buildMenu(); refreshMenuLevel(); }
+        };
+
+        function _money(n) { return '$' + Number(n || 0).toLocaleString('es-AR'); }
+
+        async function refreshMenuLevel() {
+            const card = document.getElementById('menuLevelCard');
+            if (!card) return;
+            try {
+                const token = (window.VIP && VIP.state && VIP.state.currentToken) || localStorage.getItem('userToken');
+                if (!token) return;
+                const api = (window.VIP && VIP.config && VIP.config.API_URL) || '';
+                const r = await fetch(api + '/api/refunds/status', { headers: { 'Authorization': 'Bearer ' + token } });
+                if (!r.ok) return;
+                const d = await r.json();
+                const lv = d && d.level;
+                if (!lv) return;
+                let bar = '';
+                if (lv.isMax) {
+                    bar = '<div style="color:#ffd700;font-size:12px;font-weight:800;margin-top:8px;">🏆 ¡Sos nivel máximo!</div>';
+                } else {
+                    bar = '<div style="margin-top:10px;">'
+                        + '<div style="height:9px;border-radius:6px;background:rgba(255,255,255,0.12);overflow:hidden;">'
+                        +   '<div style="height:100%;width:' + (lv.pctToNext || 0) + '%;background:linear-gradient(90deg,#d4af37,#f0d27a);"></div>'
+                        + '</div>'
+                        + '<div style="color:#cfd3dc;font-size:11.5px;margin-top:6px;line-height:1.4;">Te falta cargar <strong style="color:#ffd700;">' + _money(lv.remainingToNext) + '</strong> para el <strong>Nivel ' + lv.nextLevel + '</strong>.</div>'
+                        + '</div>';
+                }
+                card.innerHTML =
+                    '<div style="background:linear-gradient(135deg,#1d1d26,#121219);border:1px solid rgba(212,175,55,0.35);border-radius:14px;padding:14px;box-shadow:0 6px 20px rgba(0,0,0,0.5);">'
+                    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">'
+                    +   '<div style="color:#8f96a3;font-size:10.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;">Tu nivel</div>'
+                    +   '<div style="color:#ffd700;font-weight:900;font-size:20px;">Nivel ' + lv.level + '</div>'
+                    + '</div>'
+                    + '<div style="display:flex;gap:6px;margin-top:10px;">'
+                    +   _pctChip('Diario', lv.dailyPct) + _pctChip('Semanal', lv.weeklyPct) + _pctChip('Mensual', lv.monthlyPct)
+                    + '</div>'
+                    + bar
+                    + '<div style="color:#778;font-size:10.5px;margin-top:10px;border-top:1px dashed rgba(255,255,255,0.10);padding-top:8px;">🔄 El nivel se calcula por lo cargado en el mes y <strong>se reinicia cada mes</strong>.</div>'
+                    + '</div>';
+            } catch (_) { /* ignore */ }
+        }
+        function _pctChip(label, pct) {
+            return '<div style="flex:1;text-align:center;background:rgba(212,175,55,0.10);border:1px solid rgba(212,175,55,0.25);border-radius:9px;padding:7px 4px;">'
+                + '<div style="color:#9aa;font-size:9.5px;font-weight:700;text-transform:uppercase;">' + label + '</div>'
+                + '<div style="color:#f0d27a;font-weight:900;font-size:15px;">' + (pct || 0) + '%</div>'
+                + '</div>';
+        }
+
+        function buildMenu() {
+            if (_menuBuilt) return;
+            const body = document.getElementById('menuDrawerBody');
+            if (!body) return;
+
+            // Nombre del usuario en el header del menú.
+            try {
+                const u = (window.VIP && VIP.state && VIP.state.currentUser && VIP.state.currentUser.username) || '';
+                const head = document.getElementById('menuDrawerUser');
+                if (head && u) head.textContent = '👤 ' + u;
+            } catch (_) {}
+
+            // Acciones rápidas: Info + Soporte (WhatsApp).
+            const actions = document.createElement('div');
+            actions.innerHTML =
+                '<div class="menu-section-title">Accesos</div>'
+                + '<button type="button" class="menu-item-btn" onclick="window.openInfoImportant&&openInfoImportant()">ℹ️ Información importante</button>'
+                + '<a class="menu-item-btn" href="https://wa.link/metawin2026" target="_blank" rel="noopener">💬 Soporte por WhatsApp</a>';
+            body.appendChild(actions);
+
+            // Reparentar las tarjetas del home al menú (mantienen su id + JS).
+            const moveIds = [
+                'userLineVigenteBox', 'userCommunityBox', 'userBalanceCard',
+                'giveawayCard', 'welcomeBonusCard', 'redeemCodeHomeCard',
+                'telegramQuickJoinBtn', 'rouletteHomeCard', 'rouletteRecentWinnersCard',
+                'backupPhoneCard', 'reviewsDrawerToggle', 'reviewMiniSummary',
+                'reviewFormCard', 'reviewsFeedCard', 'quinielaBanner', 'notifCheckCard'
+            ];
+            const sect = document.createElement('div');
+            sect.innerHTML = '<div class="menu-section-title">Tu cuenta</div>';
+            body.appendChild(sect);
+            for (const id of moveIds) {
+                const el = document.getElementById(id);
+                if (el && el.parentElement !== body) body.appendChild(el);
+            }
+
+            // Ocultar el botón INFO y la barra de soporte fija del home (van en el menú).
+            try { const ib = document.getElementById('infoImportantBtn'); if (ib) ib.style.display = 'none'; } catch (_) {}
+            try { const st = document.getElementById('supportTopWrap'); if (st) st.style.display = 'none'; } catch (_) {}
+            try { const tb = document.getElementById('topFixedBackdrop'); if (tb) tb.style.display = 'none'; } catch (_) {}
+
+            _menuBuilt = true;
+        }
+
+        // Construir apenas el DOM esté listo (los elementos del home son estáticos).
+        document.addEventListener('DOMContentLoaded', function () {
+            setTimeout(function () { try { buildMenu(); refreshMenuLevel(); } catch (_) {} }, 600);
+        });
+    })();
+    </script>
 
     <!-- Lightbox para imágenes -->
     <div id="lightbox" class="lightbox" onclick="closeLightbox(event)">
