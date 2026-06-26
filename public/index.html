@@ -6698,15 +6698,15 @@
     <button id="topRouletteBtn" type="button" onclick="window.VIP&&VIP.roulette&&VIP.roulette.open&&VIP.roulette.open()" aria-label="Ruleta diaria"><span class="tr-icon">🎰</span><span class="tr-lbl">RULETA</span></button>
     <style>
         #topRouletteBtn {
-            position: fixed; top: max(env(safe-area-inset-top), 10px); left: 50%; transform: translateX(-50%);
-            z-index: 9999; width: 58px; height: 58px; border-radius: 50%;
+            position: fixed; top: calc(max(env(safe-area-inset-top), 10px) + 52px); left: 50%; transform: translateX(-50%);
+            z-index: 9998; border-radius: 11px; padding: 7px 16px;
             background: linear-gradient(135deg,#7c00cc,#b400ff); color: #fff;
-            border: 2px solid rgba(255,215,0,0.65); cursor: pointer;
-            box-shadow: 0 3px 14px rgba(0,0,0,0.55), 0 0 0 4px rgba(180,0,255,0.18);
-            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 0;
+            border: 1.5px solid rgba(255,215,0,0.65); cursor: pointer;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+            display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
         }
-        #topRouletteBtn .tr-icon { font-size: 22px; line-height: 1; }
-        #topRouletteBtn .tr-lbl { font-size: 8px; font-weight: 900; letter-spacing: 0.5px; margin-top: 1px; }
+        #topRouletteBtn .tr-icon { font-size: 18px; line-height: 1; }
+        #topRouletteBtn .tr-lbl { font-size: 12.5px; font-weight: 900; letter-spacing: 0.8px; }
     </style>
     <div id="menuDrawerOverlay" onclick="if(event.target===this)window.toggleMenuDrawer&&window.toggleMenuDrawer()"></div>
     <aside id="menuDrawer" aria-hidden="true">
