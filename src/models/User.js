@@ -349,6 +349,14 @@ const userSchema = new mongoose.Schema({
   bonusBlocked: { type: Boolean, default: false, index: true },
   bonusBlockedAt: { type: Date, default: null },
   bonusBlockedReason: { type: String, default: null },
+  // === BONO VIGENTE DE LA RULETA ===
+  // El usuario gana un % (10/20/30) en la ruleta y queda "vigente" por 1h.
+  // NO se acredita plata: el admin lo aplica a mano cuando el cliente carga
+  // dentro de la ventana. Se considera activo si activeBonusExpiresAt > now.
+  activeBonusPct: { type: Number, default: 0 },
+  activeBonusExpiresAt: { type: Date, default: null },
+  activeBonusGrantedAt: { type: Date, default: null },
+  activeBonusSource: { type: String, default: null }, // 'roulette'
   // Cuando admin desbloquea o restringe a un user, le activamos un cartel
   // grande en la home avisándole que NO cambie de sesión en la app
   // (porque notifs, bono y códigos van por user). El user lo dismissea

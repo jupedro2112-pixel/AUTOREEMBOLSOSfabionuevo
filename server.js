@@ -4865,10 +4865,26 @@ app.post('/api/messages/read/:userId', authMiddleware, adminMiddleware, async (r
     
     // Notificar a todos los admins que los mensajes de este usuario fueron leídos
     notifyAdmins('messages_read', { userId, by: req.user.userId });
-    
+
     res.json({ message: 'Mensajes marcados como leídos' });
   } catch (error) {
     console.error('Error marcando mensajes como leídos:', error);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+// GET /api/admin/user-bonus/:userId — bono vigente del cliente, para que el
+// admin lo vea al responder en el chat (lo aplica a mano cuando el user carga).
+app.get('/api/admin/user-bonus/:userId', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const u = await User.findOne(
+      { id: userId },
+      { activeBonusPct: 1, activeBonusExpiresAt: 1, activeBonusGrantedAt: 1, activeBonusSource: 1 }
+    ).lean();
+    res.json({ success: true, activeBonus: _userActiveBonus(u) });
+  } catch (error) {
+    console.error('Error obteniendo bono del usuario:', error);
     res.status(500).json({ error: 'Error del servidor' });
   }
 });
@@ -20256,17 +20272,101 @@ app.delete('/api/admin/money-giveaway', authMiddleware, adminMiddleware, async (
 // ============================================================================
 const DailyRouletteSpin = require('./src/models/DailyRouletteSpin');
 
-// Tabla de premios — pirámide (decisión dueño 2026-05-12).
-// Suma de weights = 100. Valor esperado por giro: ~$950.
-// Más alto el premio → más baja la probabilidad. Transparente para el user
-// (la PWA muestra las % al lado de cada premio).
+// Tabla de premios — BONO en % (10/20/30) que se aplica a la próxima carga.
+// "Mayormente sin premio": el 80% de los giros no gana. De los que ganan,
+// el 10% es lo más común y el 30% lo más raro. Suma de weights = 100.
+// El premio NO acredita plata: marca un bono vigente 1h en el usuario que el
+// admin aplica a mano cuando el cliente carga.
 const ROULETTE_PRIZES = [
-  { value: 10000, weight: 2,  emoji: '💰', label: '$10.000' },
-  { value: 2000,  weight: 4,  emoji: '💎', label: '$2.000' },
-  { value: 1000,  weight: 6,  emoji: '🥇', label: '$1.000' },
-  { value: 500,   weight: 8,  emoji: '🥈', label: '$500' },
-  { value: 0,     weight: 80, emoji: '😔', label: 'SIN PREMIO' }
+  { pct: 30, weight: 1,  emoji: '🎉', label: '30% de bono' },
+  { pct: 20, weight: 4,  emoji: '💎', label: '20% de bono' },
+  { pct: 10, weight: 15, emoji: '🎁', label: '10% de bono' },
+  { pct: 0,  weight: 80, emoji: '😔', label: 'SIN PREMIO' }
 ];
+
+// Duración del bono vigente que regala la ruleta (1 hora).
+const ROULETTE_BONUS_TTL_MS = 60 * 60 * 1000;
+
+// Devuelve el bono vigente del user (o null si no tiene / ya venció).
+function _userActiveBonus(u) {
+  if (!u || !u.activeBonusExpiresAt) return null;
+  const exp = new Date(u.activeBonusExpiresAt).getTime();
+  if (!(exp > Date.now())) return null;
+  return {
+    pct: Number(u.activeBonusPct) || 0,
+    expiresAt: u.activeBonusExpiresAt,
+    grantedAt: u.activeBonusGrantedAt || null,
+    source: u.activeBonusSource || null,
+    remainingMs: exp - Date.now()
+  };
+}
+
+// Marca el bono vigente 1h en el user y avisa por el chat (cliente + admins).
+// No acredita plata: el admin lo aplica cuando el cliente carga.
+async function _grantRouletteBonus(userId, username, pct) {
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ROULETTE_BONUS_TTL_MS);
+  await User.updateOne({ id: userId }, {
+    $set: {
+      activeBonusPct: pct,
+      activeBonusExpiresAt: expiresAt,
+      activeBonusGrantedAt: now,
+      activeBonusSource: 'roulette'
+    }
+  });
+
+  // Hora de vencimiento en formato HH:MM (ART) para el mensaje.
+  let expHHMM = '';
+  try {
+    expHHMM = new Intl.DateTimeFormat('es-AR', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      hour: '2-digit', minute: '2-digit', hour12: false
+    }).format(expiresAt);
+  } catch (_) { expHHMM = ''; }
+
+  const content = `🎉 ¡Ganaste un BONO del ${pct}% en la ruleta!\n\n` +
+    `Es válido por 1 hora${expHHMM ? ` (vence ${expHHMM} hs)` : ''}. ` +
+    `Hacé tu carga ahora y se te aplica un +${pct}% extra sobre lo que cargues. ` +
+    `Avisanos por acá cuando cargues y te lo activamos. 🎁`;
+
+  let msg = null;
+  try {
+    msg = await Message.create({
+      id: uuidv4(),
+      senderId: 'system',
+      senderUsername: 'Ruleta',
+      senderRole: 'system',
+      receiverId: userId,
+      receiverRole: 'user',
+      content,
+      type: 'system',
+      timestamp: now,
+      read: false
+    });
+    // Asegurar/actualizar el ChatStatus para que aparezca en la bandeja admin
+    // y reabrir el chat si estaba cerrado.
+    const targetUser = await User.findOne({ id: userId }, { username: 1 }).lean();
+    await ChatStatus.findOneAndUpdate(
+      { userId },
+      { userId, username: targetUser ? targetUser.username : username, lastMessageAt: now },
+      { upsert: true }
+    );
+    await ChatStatus.findOneAndUpdate(
+      { userId, status: 'closed' },
+      { status: 'open', assignedTo: null, closedAt: null, closedBy: null }
+    );
+    // Realtime al cliente y a los admins (mismo patrón que el chat normal).
+    try {
+      io.to(`user_${userId}`).emit('new_message', msg);
+      io.to(`chat_${userId}`).emit('new_message', msg);
+      notifyAdmins('new_message', { message: msg, userId, username });
+    } catch (_) { /* socket best-effort */ }
+  } catch (e) {
+    logger.warn(`[ROULETTE] no se pudo postear mensaje de bono para ${username}: ${e.message}`);
+  }
+
+  return { expiresAt, message: msg };
+}
 
 // dateKey YYYY-MM-DD en hora Argentina (ART, UTC-3).
 function _rouletteDateKeyART(now) {
@@ -20308,7 +20408,10 @@ app.get('/api/roulette/status', authMiddleware, async (req, res) => {
     const username = req.user.username;
     const dateKey = _rouletteDateKeyART();
     // FCM token gate: solo users con PWA instalada + notifs activadas.
-    const u = await User.findOne({ id: userId }, { fcmToken: 1, fcmTokens: 1 }).lean();
+    const u = await User.findOne(
+      { id: userId },
+      { fcmToken: 1, fcmTokens: 1, activeBonusPct: 1, activeBonusExpiresAt: 1, activeBonusGrantedAt: 1, activeBonusSource: 1 }
+    ).lean();
     const tokens = _rouletteUserFcmTokens(u);
     const eligible = tokens.length > 0;
     const spin = await DailyRouletteSpin.findOne({ userId, dateKey }).lean();
@@ -20318,14 +20421,13 @@ app.get('/api/roulette/status', authMiddleware, async (req, res) => {
       needsAppNotifs: !eligible,
       dateKey,
       prizes: ROULETTE_PRIZES,
+      activeBonus: _userActiveBonus(u),
       alreadySpun: !!spin,
       spin: spin ? {
-        prizeARS: spin.prizeARS,
+        prizePct: Number(spin.prizePct) || 0,
         prizeLabel: spin.prizeLabel,
         status: spin.status,
-        spunAt: spin.spunAt,
-        creditedAt: spin.creditedAt,
-        creditTxId: spin.creditTxId
+        spunAt: spin.spunAt
       } : null
     });
   } catch (err) {
@@ -20424,11 +20526,11 @@ app.get('/api/roulette/recent-winners', authMiddleware, async (req, res) => {
     const dateKey = _rouletteDateKeyART();
     const winners = await DailyRouletteSpin.find({
       dateKey,
-      prizeARS: { $gt: 0 }
+      prizePct: { $gt: 0 }
     })
       .sort({ spunAt: -1 })
       .limit(limit)
-      .select('username prizeARS spunAt')
+      .select('username prizePct spunAt')
       .lean();
     // Tapa ~70% del username. Visible: últimas 2 letras del nombre + todos
     // los números finales. Ej: "lalodj777" → "****dj777", "atojoaquin" → "********in",
@@ -20452,7 +20554,7 @@ app.get('/api/roulette/recent-winners', authMiddleware, async (req, res) => {
       const minutesAgo = Math.max(0, Math.floor(ageMs / 60000));
       return {
         username: isMe ? w.username : _mask(w.username),
-        prizeARS: w.prizeARS,
+        prizePct: Number(w.prizePct) || 0,
         spunAt: w.spunAt,
         minutesAgo,
         isMe
@@ -20491,13 +20593,13 @@ app.post('/api/admin/roulette/test-spin', authMiddleware, adminMiddleware, async
       simulation: true,
       username: u.username,
       prize: {
-        prizeARS: Number(pick.value) || 0,
+        prizePct: Number(pick.pct) || 0,
         prizeLabel: pick.label,
         emoji: pick.emoji,
         weight: pick.weight
       },
       prizes: ROULETTE_PRIZES,
-      note: 'Esto es solo simulación — no se escribió nada ni se acreditó plata.'
+      note: 'Esto es solo simulación — no se escribió nada ni se otorgó bono.'
     });
   } catch (err) {
     logger.error(`/api/admin/roulette/test-spin: ${err.message}`);
@@ -20529,7 +20631,7 @@ app.post('/api/roulette/spin', authMiddleware, async (req, res) => {
         error: 'Ya giraste la ruleta hoy. Volvé mañana.',
         alreadySpun: true,
         spin: {
-          prizeARS: already.prizeARS,
+          prizePct: Number(already.prizePct) || 0,
           prizeLabel: already.prizeLabel,
           status: already.status,
           spunAt: already.spunAt
@@ -20537,49 +20639,11 @@ app.post('/api/roulette/spin', authMiddleware, async (req, res) => {
       });
     }
 
-    // Pick + insert (status='won' o 'no_prize') con unique index protegiendo race.
-    let pick = _rouletteWeightedPick();
-    let prizeARS = Number(pick.value) || 0;
+    // Pick ponderado → % de bono (mayormente SIN PREMIO).
+    const pick = _rouletteWeightedPick();
+    const prizePct = Number(pick.pct) || 0;
 
-    // PACING DE BUDGET DIARIO: si la admin config tiene un budget, evitamos
-    // gastar más de lo que toca a esta hora. Distribuimos el budget bien
-    // repartido a lo largo del día (24h ART). Si dar este premio ahora
-    // pasaría el target acumulado para la hora actual, forzamos SIN PREMIO.
-    // Esto evita que se vacíe el budget en las primeras horas del día.
-    try {
-      const cfg = await getConfig('rouletteBudget').catch(() => null);
-      const budgetARS = Math.max(0, Number(cfg && cfg.dailyBudgetARS) || 0);
-      const budgetEnabled = !!(cfg && cfg.enabled !== false && budgetARS > 0);
-      if (budgetEnabled && prizeARS > 0) {
-        const agg = await DailyRouletteSpin.aggregate([
-          { $match: { dateKey, status: { $in: ['credited', 'won'] }, prizeARS: { $gt: 0 } } },
-          { $group: { _id: null, total: { $sum: '$prizeARS' } } }
-        ]);
-        const spentToday = (agg && agg[0] && agg[0].total) || 0;
-        // Hora actual ART (0-23) + fracción → progreso del día.
-        const nowART = new Intl.DateTimeFormat('en-CA', {
-          timeZone: 'America/Argentina/Buenos_Aires',
-          hour: '2-digit', minute: '2-digit', hour12: false
-        }).formatToParts(new Date()).reduce((o, p) => (o[p.type] = p.value, o), {});
-        const h = parseInt(nowART.hour, 10) || 0;
-        const m = parseInt(nowART.minute, 10) || 0;
-        const dayProgress = Math.min(1, ((h * 60 + m) + 1) / (24 * 60));
-        const targetSpent = budgetARS * dayProgress;
-        if ((spentToday + prizeARS) > targetSpent) {
-          logger.info(`[ROULETTE] BUDGET PACING — forzando SIN PREMIO para ${username} (gastado $${spentToday}+$${prizeARS} > target $${Math.round(targetSpent)} a las ${h}:${m})`);
-          // Elegir el "SIN PREMIO" del pool — siempre es el value:0
-          const noPrize = ROULETTE_PRIZES.find(p => Number(p.value) === 0);
-          if (noPrize) {
-            pick = noPrize;
-            prizeARS = 0;
-          }
-        }
-      }
-    } catch (e) {
-      logger.warn(`[ROULETTE] budget-pacing falló (silencioso): ${e.message}`);
-    }
-
-    const initialStatus = prizeARS > 0 ? 'won' : 'no_prize';
+    const initialStatus = prizePct > 0 ? 'won' : 'no_prize';
     let spinDoc;
     try {
       spinDoc = await DailyRouletteSpin.create({
@@ -20588,7 +20652,8 @@ app.post('/api/roulette/spin', authMiddleware, async (req, res) => {
         username: String(username || '').toLowerCase(),
         dateKey,
         spunAt: new Date(),
-        prizeARS,
+        prizeARS: 0,
+        prizePct,
         prizeLabel: pick.label,
         ipAddress: (req.ip || '').slice(0, 60),
         userAgent: String(req.headers['user-agent'] || '').slice(0, 200),
@@ -20603,7 +20668,7 @@ app.post('/api/roulette/spin', authMiddleware, async (req, res) => {
           error: 'Ya giraste la ruleta hoy.',
           alreadySpun: true,
           spin: existing ? {
-            prizeARS: existing.prizeARS, prizeLabel: existing.prizeLabel,
+            prizePct: Number(existing.prizePct) || 0, prizeLabel: existing.prizeLabel,
             status: existing.status, spunAt: existing.spunAt
           } : null
         });
@@ -20611,56 +20676,29 @@ app.post('/api/roulette/spin', authMiddleware, async (req, res) => {
       throw e;
     }
 
-    // Si no hay premio, devolvemos el resultado y terminamos.
-    if (prizeARS === 0) {
+    // Sin premio → devolvemos y terminamos.
+    if (prizePct === 0) {
       logger.info(`[ROULETTE] ${username} → SIN PREMIO (${dateKey})`);
       return res.json({
         success: true,
-        prize: { prizeARS: 0, prizeLabel: pick.label, emoji: pick.emoji, status: 'no_prize' }
+        prize: { prizePct: 0, prizeLabel: pick.label, emoji: pick.emoji, status: 'no_prize' }
       });
     }
 
-    // Hay premio → auto-credit jugaygana.
-    let credit;
+    // Ganó un % → marcar bono vigente 1h y avisar por el chat (cliente + admins).
+    let bonus;
     try {
-      credit = await jugaygana.creditUserBalance(username, prizeARS);
+      bonus = await _grantRouletteBonus(userId, username, prizePct);
     } catch (e) {
-      credit = { success: false, error: e.message };
+      logger.error(`[ROULETTE] _grantRouletteBonus falló para ${username}: ${e.message}`);
     }
-    if (!credit || !credit.success) {
-      // Marcamos credit_failed para retry manual desde panel admin.
-      await DailyRouletteSpin.updateOne(
-        { id: spinDoc.id },
-        {
-          $set: {
-            status: 'credit_failed',
-            creditError: String((credit && credit.error) || 'unknown').slice(0, 300)
-          },
-          $inc: { creditAttempts: 1 }
-        }
-      ).catch(() => {});
-      logger.error(`[ROULETTE] credit FAIL ${username} $${prizeARS}: ${(credit && credit.error) || 'unknown'}`);
-      return res.status(503).json({
-        success: false,
-        prize: { prizeARS, prizeLabel: pick.label, emoji: pick.emoji, status: 'credit_failed' },
-        error: 'Ganaste pero hubo un problema al acreditar. Avisanos por WhatsApp y lo resolvemos.'
-      });
-    }
-
-    const txId = credit.transactionId || credit.transferId || null;
-    await DailyRouletteSpin.updateOne(
-      { id: spinDoc.id },
-      {
-        $set: { status: 'credited', creditTxId: txId, creditedAt: new Date() },
-        $inc: { creditAttempts: 1 }
-      }
-    ).catch(() => {});
-    logger.info(`[ROULETTE] ${username} → $${prizeARS} acreditado tx=${txId}`);
+    logger.info(`[ROULETTE] ${username} → BONO ${prizePct}% vigente 1h (${dateKey})`);
     return res.json({
       success: true,
       prize: {
-        prizeARS, prizeLabel: pick.label, emoji: pick.emoji,
-        status: 'credited', transactionId: txId
+        prizePct, prizeLabel: pick.label, emoji: pick.emoji,
+        status: 'won',
+        bonusExpiresAt: bonus ? bonus.expiresAt : null
       }
     });
   } catch (err) {
@@ -20681,15 +20719,13 @@ app.get('/api/admin/roulette/stats', authMiddleware, rouletteViewAccessMiddlewar
         { $group: {
           _id: '$dateKey',
           spins: { $sum: 1 },
-          winners: { $sum: { $cond: [{ $gt: ['$prizeARS', 0] }, 1, 0] } },
-          totalGiven: { $sum: { $cond: [{ $eq: ['$status', 'credited'] }, '$prizeARS', 0] } },
-          totalPending: { $sum: { $cond: [{ $eq: ['$status', 'credit_failed'] }, '$prizeARS', 0] } }
+          winners: { $sum: { $cond: [{ $gt: ['$prizePct', 0] }, 1, 0] } }
         }},
         { $sort: { _id: -1 } }
       ]),
       DailyRouletteSpin.aggregate([
         { $match: { spunAt: { $gte: cutoff } } },
-        { $group: { _id: '$prizeARS', count: { $sum: 1 } } },
+        { $group: { _id: '$prizePct', count: { $sum: 1 } } },
         { $sort: { _id: -1 } }
       ]),
       DailyRouletteSpin.aggregate([
@@ -20697,9 +20733,7 @@ app.get('/api/admin/roulette/stats', authMiddleware, rouletteViewAccessMiddlewar
         { $group: {
           _id: null,
           spinsTotal: { $sum: 1 },
-          winnersTotal: { $sum: { $cond: [{ $gt: ['$prizeARS', 0] }, 1, 0] } },
-          givenTotal: { $sum: { $cond: [{ $eq: ['$status', 'credited'] }, '$prizeARS', 0] } },
-          pendingTotal: { $sum: { $cond: [{ $eq: ['$status', 'credit_failed'] }, '$prizeARS', 0] } }
+          winnersTotal: { $sum: { $cond: [{ $gt: ['$prizePct', 0] }, 1, 0] } }
         }}
       ])
     ]);
@@ -20711,7 +20745,7 @@ app.get('/api/admin/roulette/stats', authMiddleware, rouletteViewAccessMiddlewar
       prizes: ROULETTE_PRIZES,
       byDay,
       byPrize,
-      totals: totals[0] || { spinsTotal: 0, winnersTotal: 0, givenTotal: 0, pendingTotal: 0 }
+      totals: totals[0] || { spinsTotal: 0, winnersTotal: 0 }
     });
   } catch (err) {
     logger.error(`/api/admin/roulette/stats: ${err.message}`);

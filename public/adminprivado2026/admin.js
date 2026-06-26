@@ -462,6 +462,8 @@ function showSection(sectionKey) {
         roulette: 'rouletteSection',
         notifCheck: 'notifCheckSection',
         chat: 'chatSection',
+        cbu: 'cbuSection',
+        commands: 'commandsSection',
         quiniela: 'quinielaSection',
         campaigns: 'campaignsSection',
         teams: 'teamsSection',
@@ -514,6 +516,10 @@ function showSection(sectionKey) {
         loadNotifCheckAdmin();
     } else if (sectionKey === 'chat') {
         loadChatAdmin();
+    } else if (sectionKey === 'cbu') {
+        loadCbuAdmin();
+    } else if (sectionKey === 'commands') {
+        loadCommandsAdmin();
     } else if (sectionKey === 'recontact') {
         loadRecontactSection();
     } else if (sectionKey === 'recontactConversions') {
@@ -730,6 +736,9 @@ async function openAdminChat(userId) {
     if (metaEl) metaEl.textContent = (conv && conv.accountNumber) ? ('Cuenta ' + conv.accountNumber) : '';
     renderAdminConversations();
 
+    // Bono vigente del cliente (ruleta) — lo ve el agente al responder.
+    loadAdminUserBonus(userId);
+
     await refreshAdminThread(true);
 
     // Marcar como leídos y refrescar la lista para limpiar el badge.
@@ -822,6 +831,25 @@ async function sendAdminMessage() {
     }
 }
 
+// Carga el bono vigente del cliente y lo muestra en el header del hilo, para
+// que el agente lo vea al responder y lo aplique cuando el user carga.
+async function loadAdminUserBonus(userId) {
+    const badge = document.getElementById('adminChatBonusBadge');
+    if (!badge) return;
+    badge.style.display = 'none';
+    badge.innerHTML = '';
+    try {
+        const r = await authFetch('/api/admin/user-bonus/' + encodeURIComponent(userId));
+        if (!r.ok) return;
+        const d = await r.json();
+        const b = d && d.activeBonus;
+        if (!b || !b.pct) return;
+        const mins = Math.max(0, Math.round((b.remainingMs || 0) / 60000));
+        badge.innerHTML = '🎁 Bono vigente <strong>' + b.pct + '%</strong> · ' + (mins > 0 ? ('vence en ' + mins + ' min') : 'venciendo');
+        badge.style.cssText = 'display:inline-block;background:linear-gradient(135deg,#0f4c00,#1a8200);border:1px solid #ffd700;color:#ffe9a8;font-weight:800;font-size:12px;padding:6px 12px;border-radius:10px;';
+    } catch (_) { /* ignore */ }
+}
+
 // Poll global liviano del badge del nav (solo el contador de no leídos),
 // para que el admin vea chats pendientes esté en la sección que esté.
 function startChatBadgePoll() {
@@ -843,6 +871,144 @@ function startChatBadgePoll() {
     };
     tick();
     _adminChat.badgeTimer = setInterval(tick, 20000);
+}
+
+// ============================================
+// CBU — editar config 'cbu' (datos bancarios para cargas)
+// ============================================
+function _setVal(id, v) { const e = document.getElementById(id); if (e) e.value = (v == null ? '' : v); }
+
+async function loadCbuAdmin() {
+    const s = document.getElementById('cbuAdminStatus'); if (s) s.textContent = '';
+    try {
+        const r = await authFetch('/api/admin/config');
+        if (!r.ok) return;
+        const d = await r.json();
+        const c = (d && d.cbu) || {};
+        _setVal('cbuBank', c.bank); _setVal('cbuTitular', c.titular);
+        _setVal('cbuNumber', c.number); _setVal('cbuAlias', c.alias);
+    } catch (_) { /* ignore */ }
+}
+
+async function saveCbuAdmin() {
+    const s = document.getElementById('cbuAdminStatus');
+    const body = {
+        bank: ((document.getElementById('cbuBank') || {}).value || '').trim(),
+        titular: ((document.getElementById('cbuTitular') || {}).value || '').trim(),
+        number: ((document.getElementById('cbuNumber') || {}).value || '').trim(),
+        alias: ((document.getElementById('cbuAlias') || {}).value || '').trim()
+    };
+    try {
+        const r = await authFetch('/api/admin/config/cbu', { method: 'PUT', body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) { if (s) { s.textContent = '✅ CBU guardado correctamente'; s.style.color = '#66ff66'; } }
+        else { if (s) { s.textContent = '❌ ' + (d.error || 'Error'); s.style.color = '#ff8080'; } }
+    } catch (_) { if (s) { s.textContent = '❌ Error de conexión'; s.style.color = '#ff8080'; } }
+}
+
+// ============================================
+// COMANDOS — CRUD de Command (los usa el agente en el chat)
+// ============================================
+let _adminCommandsCache = [];
+
+async function loadCommandsAdmin() {
+    const box = document.getElementById('commandsList');
+    if (box) box.innerHTML = '<div class="empty-state" style="padding:18px;">Cargando…</div>';
+    try {
+        const r = await authFetch('/api/admin/commands');
+        const d = await r.json();
+        _adminCommandsCache = (d && d.commands) || [];
+        renderCommandsList(_adminCommandsCache);
+    } catch (_) { if (box) box.innerHTML = '<div class="empty-state" style="padding:18px;">Error al cargar.</div>'; }
+}
+
+function renderCommandsList(cmds) {
+    const box = document.getElementById('commandsList');
+    if (!box) return;
+    if (!cmds.length) { box.innerHTML = '<div class="empty-state" style="padding:18px;">No hay comandos. Creá uno arriba.</div>'; return; }
+    let html = '<div style="display:flex;flex-direction:column;gap:8px;max-width:640px;">';
+    for (const c of cmds) {
+        html += '<div style="background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:11px 13px;">';
+        html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">';
+        html += '<code style="color:#00d4ff;font-weight:900;font-size:13px;">' + escapeHtml(c.name || '') + '</code>';
+        if (c.isActive === false) html += '<span style="color:#ff8080;font-size:10px;font-weight:800;">(inactivo)</span>';
+        html += '<span style="margin-left:auto;display:flex;gap:6px;">';
+        html += '<button onclick="editCommand(\'' + escapeJsArg(c.name) + '\')" style="background:rgba(0,212,255,0.10);color:#00d4ff;border:1px solid rgba(0,212,255,0.4);padding:3px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">✏️ Editar</button>';
+        html += '<button onclick="deleteCommandAdmin(\'' + escapeJsArg(c.name) + '\')" style="background:rgba(255,80,80,0.10);color:#ff8080;border:1px solid rgba(255,80,80,0.4);padding:3px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">🗑️</button>';
+        html += '</span></div>';
+        if (c.description) html += '<div style="color:#999;font-size:11.5px;margin-top:4px;">' + escapeHtml(c.description) + '</div>';
+        if (c.response) html += '<div style="color:#ddd;font-size:12px;margin-top:6px;white-space:pre-wrap;border-left:2px solid rgba(255,255,255,0.12);padding-left:8px;">' + escapeHtml(c.response) + '</div>';
+        html += '</div>';
+    }
+    html += '</div>';
+    box.innerHTML = html;
+}
+
+function editCommand(name) {
+    const c = _adminCommandsCache.find(x => x.name === name);
+    if (!c) return;
+    _setVal('cmdName', c.name); _setVal('cmdDesc', c.description); _setVal('cmdResponse', c.response);
+    try { document.getElementById('cmdName').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+}
+
+async function saveCommand() {
+    const s = document.getElementById('cmdAdminStatus');
+    const name = ((document.getElementById('cmdName') || {}).value || '').trim();
+    const description = ((document.getElementById('cmdDesc') || {}).value || '').trim();
+    const response = ((document.getElementById('cmdResponse') || {}).value || '').trim();
+    if (!name.startsWith('/')) { if (s) { s.textContent = '❌ El comando debe empezar con /'; s.style.color = '#ff8080'; } return; }
+    try {
+        const r = await authFetch('/api/admin/commands', { method: 'POST', body: JSON.stringify({ name, description, response }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+            if (s) { s.textContent = '✅ Comando guardado'; s.style.color = '#66ff66'; }
+            _setVal('cmdName', ''); _setVal('cmdDesc', ''); _setVal('cmdResponse', '');
+            loadCommandsAdmin();
+        } else { if (s) { s.textContent = '❌ ' + (d.error || 'Error'); s.style.color = '#ff8080'; } }
+    } catch (_) { if (s) { s.textContent = '❌ Error de conexión'; s.style.color = '#ff8080'; } }
+}
+
+async function deleteCommandAdmin(name) {
+    if (!confirm('¿Borrar el comando ' + name + '?')) return;
+    try {
+        const r = await authFetch('/api/admin/commands/' + encodeURIComponent(name), { method: 'DELETE' });
+        if (r.ok) loadCommandsAdmin();
+        else { const d = await r.json().catch(() => ({})); alert(d.error || 'No se pudo borrar'); }
+    } catch (_) { alert('Error de conexión'); }
+}
+
+// Menú rápido de comandos en el chat admin: inserta el nombre del comando en
+// el input de respuesta para que el agente lo envíe (el backend procesa los
+// mensajes que empiezan con "/" y le responde al cliente).
+async function openAdminCmdMenu() {
+    if (!_adminCommandsCache.length) {
+        try { const r = await authFetch('/api/admin/commands'); const d = await r.json(); _adminCommandsCache = (d && d.commands) || []; } catch (_) {}
+    }
+    const prev = document.getElementById('adminCmdMenu'); if (prev) prev.remove();
+    const menu = document.createElement('div');
+    menu.id = 'adminCmdMenu';
+    menu.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:30000;display:flex;align-items:center;justify-content:center;padding:16px;';
+    menu.onclick = (e) => { if (e.target === menu) menu.remove(); };
+    let html = '<div style="background:#161620;border:1px solid rgba(0,212,255,0.4);border-radius:14px;max-width:420px;width:100%;max-height:70vh;overflow-y:auto;padding:16px;">';
+    html += '<div style="color:#00d4ff;font-weight:800;font-size:14px;margin-bottom:10px;">⚡ Insertar comando</div>';
+    const active = _adminCommandsCache.filter(c => c.isActive !== false);
+    if (!active.length) html += '<div style="color:#999;font-size:13px;">No hay comandos activos. Creá uno en la sección Comandos.</div>';
+    for (const c of active) {
+        html += '<button onclick="insertAdminCmd(\'' + escapeJsArg(c.name) + '\')" style="display:block;width:100%;text-align:left;background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.3);color:#fff;border-radius:9px;padding:9px 12px;margin-bottom:7px;cursor:pointer;">';
+        html += '<code style="color:#00d4ff;font-weight:800;">' + escapeHtml(c.name) + '</code>';
+        if (c.description) html += '<span style="color:#999;font-size:11.5px;margin-left:8px;">' + escapeHtml(c.description) + '</span>';
+        html += '</button>';
+    }
+    html += '<button onclick="(document.getElementById(\'adminCmdMenu\')||{}).remove&&document.getElementById(\'adminCmdMenu\').remove()" style="width:100%;background:rgba(255,255,255,0.06);color:#aaa;border:1px solid rgba(255,255,255,0.15);border-radius:9px;padding:9px;margin-top:4px;cursor:pointer;">Cerrar</button>';
+    html += '</div>';
+    menu.innerHTML = html;
+    document.body.appendChild(menu);
+}
+
+function insertAdminCmd(name) {
+    const input = document.getElementById('adminChatInput');
+    if (input) { input.value = name + ' '; input.focus(); }
+    const m = document.getElementById('adminCmdMenu'); if (m) m.remove();
 }
 
 function ensureRefundDateDefaults(type) {
@@ -3065,8 +3231,6 @@ async function loadRouletteAdmin() {
         html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:14px;">';
         html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,215,0,0.35);border-radius:10px;padding:11px;text-align:center;"><div style="color:#aaa;font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">Giros totales</div><div style="color:#ffd700;font-size:22px;font-weight:900;margin-top:2px;">' + fmtNum(t.spinsTotal) + '</div></div>';
         html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(102,255,102,0.35);border-radius:10px;padding:11px;text-align:center;"><div style="color:#aaa;font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">Ganadores</div><div style="color:#66ff66;font-size:22px;font-weight:900;margin-top:2px;">' + fmtNum(t.winnersTotal) + '</div><div style="color:#888;font-size:10px;">' + (t.spinsTotal > 0 ? ((t.winnersTotal / t.spinsTotal * 100).toFixed(1) + '%') : '—') + '</div></div>';
-        html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,215,0,0.35);border-radius:10px;padding:11px;text-align:center;"><div style="color:#aaa;font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">$ Regalado</div><div style="color:#ffd700;font-size:22px;font-weight:900;margin-top:2px;">' + fmtMoney(t.givenTotal) + '</div></div>';
-        if (t.pendingTotal > 0) html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,128,128,0.35);border-radius:10px;padding:11px;text-align:center;"><div style="color:#aaa;font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">$ Pendiente</div><div style="color:#ff8080;font-size:22px;font-weight:900;margin-top:2px;">' + fmtMoney(t.pendingTotal) + '</div><div style="color:#888;font-size:10px;">credit fallido</div></div>';
         html += '</div>';
 
         // === Diagnostico: tipos de error de acreditacion (ultimas 72h) ===
@@ -3117,16 +3281,15 @@ async function loadRouletteAdmin() {
             html += '<th style="padding:8px 10px;font-weight:800;">Fecha</th>';
             html += '<th style="padding:8px 10px;font-weight:800;text-align:right;">Giros</th>';
             html += '<th style="padding:8px 10px;font-weight:800;text-align:right;">Ganadores</th>';
-            html += '<th style="padding:8px 10px;font-weight:800;text-align:right;">$ Regalado</th>';
-            html += '<th style="padding:8px 10px;font-weight:800;text-align:right;">$ Pendiente</th>';
+            html += '<th style="padding:8px 10px;font-weight:800;text-align:right;">% gana</th>';
             html += '</tr></thead><tbody>';
             for (const d of stats.byDay) {
+                const winRate = d.spins > 0 ? (d.winners / d.spins * 100).toFixed(1) + '%' : '—';
                 html += '<tr style="border-top:1px solid rgba(255,255,255,0.05);">';
                 html += '<td style="padding:7px 10px;color:#fff;font-weight:700;">' + escapeHtml(d._id) + '</td>';
                 html += '<td style="padding:7px 10px;text-align:right;color:#ddd;">' + fmtNum(d.spins) + '</td>';
                 html += '<td style="padding:7px 10px;text-align:right;color:#66ff66;font-weight:700;">' + fmtNum(d.winners) + '</td>';
-                html += '<td style="padding:7px 10px;text-align:right;color:#ffd700;font-weight:800;">' + fmtMoney(d.totalGiven) + '</td>';
-                html += '<td style="padding:7px 10px;text-align:right;color:' + (d.totalPending > 0 ? '#ff8080' : '#888') + ';">' + (d.totalPending > 0 ? fmtMoney(d.totalPending) : '—') + '</td>';
+                html += '<td style="padding:7px 10px;text-align:right;color:#ffd700;font-weight:800;">' + winRate + '</td>';
                 html += '</tr>';
             }
             html += '</tbody></table></div>';
@@ -3138,9 +3301,9 @@ async function loadRouletteAdmin() {
             html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">';
             for (const p of stats.byPrize) {
                 const isWin = Number(p._id) > 0;
-                const color = !isWin ? '#888' : (p._id >= 10000 ? '#ffd700' : (p._id >= 1000 ? '#ff8c5a' : '#aaffaa'));
+                const color = !isWin ? '#888' : (p._id >= 30 ? '#ffd700' : (p._id >= 20 ? '#ff8c5a' : '#aaffaa'));
                 html += '<div style="background:rgba(0,0,0,0.30);border:1px solid ' + color + '40;border-radius:8px;padding:8px 12px;">';
-                html += '<div style="color:' + color + ';font-weight:900;font-size:13px;">' + (isWin ? '$' + fmtNum(p._id) : 'SIN PREMIO') + '</div>';
+                html += '<div style="color:' + color + ';font-weight:900;font-size:13px;">' + (isWin ? p._id + '% de bono' : 'SIN PREMIO') + '</div>';
                 html += '<div style="color:#ddd;font-size:11px;">' + fmtNum(p.count) + ' veces</div>';
                 html += '</div>';
             }
@@ -3173,14 +3336,15 @@ async function loadRouletteAdmin() {
                 const when = it.spunAt ? new Date(it.spunAt).toLocaleString('es-AR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '—';
                 const statusBadge = {
                     no_prize:      '<span style="background:rgba(136,136,136,0.15);color:#aaa;border:1px solid #888;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:800;">SIN PREMIO</span>',
-                    won:           '<span style="background:rgba(255,170,102,0.15);color:#ffaa66;border:1px solid #ffaa66;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:800;">⏳ PROCESANDO</span>',
+                    won:           '<span style="background:rgba(102,255,102,0.15);color:#66ff66;border:1px solid #66ff66;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:800;">🎁 BONO</span>',
                     credited:      '<span style="background:rgba(102,255,102,0.15);color:#66ff66;border:1px solid #66ff66;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:800;">✅ ACREDITADO</span>',
                     credit_failed: '<span style="background:rgba(255,128,128,0.15);color:#ff8080;border:1px solid #ff8080;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:800;">❌ FALLO</span>'
                 }[it.status] || it.status;
                 html += '<tr style="border-top:1px solid rgba(255,255,255,0.05);">';
                 html += '<td style="padding:7px 10px;color:#aaa;font-size:10.5px;white-space:nowrap;">' + escapeHtml(when) + '</td>';
                 html += '<td style="padding:7px 10px;color:#fff;font-weight:700;">' + escapeHtml(it.username || '?') + '</td>';
-                html += '<td style="padding:7px 10px;text-align:right;color:' + (it.prizeARS >= 10000 ? '#ffd700' : (it.prizeARS >= 1000 ? '#ff8c5a' : (it.prizeARS > 0 ? '#aaffaa' : '#888'))) + ';font-weight:800;">' + (it.prizeARS > 0 ? fmtMoney(it.prizeARS) : '—') + '</td>';
+                const itPct = Number(it.prizePct) || 0;
+                html += '<td style="padding:7px 10px;text-align:right;color:' + (itPct >= 30 ? '#ffd700' : (itPct >= 20 ? '#ff8c5a' : (itPct > 0 ? '#aaffaa' : '#888'))) + ';font-weight:800;">' + (itPct > 0 ? itPct + '%' : '—') + '</td>';
                 html += '<td style="padding:7px 10px;text-align:center;">' + statusBadge + '</td>';
                 html += '<td style="padding:7px 10px;color:#888;font-size:10px;font-family:monospace;">';
                 if (it.status === 'credited' && it.creditTxId) {

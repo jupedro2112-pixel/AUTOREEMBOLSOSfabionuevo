@@ -25,6 +25,29 @@
         return d.innerHTML;
     }
     function _fmt(n) { return Number(n || 0).toLocaleString('es-AR'); }
+    function _pct(n) { return (Number(n) || 0) + '%'; }
+
+    // Minutos restantes legibles a partir de remainingMs.
+    function _remainingLabel(ms) {
+        const mins = Math.max(0, Math.round((Number(ms) || 0) / 60000));
+        if (mins <= 0) return 'menos de 1 min';
+        if (mins === 1) return '1 minuto';
+        return mins + ' minutos';
+    }
+
+    // Banner del bono vigente (si el user tiene uno activo). Se muestra arriba
+    // del card de la ruleta, bien visible, con los minutos que le quedan.
+    function _activeBonusBannerHtml() {
+        const b = _state && _state.activeBonus;
+        if (!b || !b.pct) return '';
+        return '<div style="background:linear-gradient(135deg,#0f4c00,#1a8200);border:1.5px solid #ffd700;border-radius:10px;padding:9px 12px;margin:6px auto;max-width:560px;display:flex;align-items:center;gap:9px;box-shadow:0 0 14px rgba(255,215,0,0.30);">'
+            + '<span style="font-size:20px;">🎁</span>'
+            + '<div style="flex:1;line-height:1.3;">'
+            +   '<div style="color:#ffd700;font-weight:900;font-size:13px;">Tenés un bono vigente del ' + _pct(b.pct) + '</div>'
+            +   '<div style="color:#cfeccf;font-size:11px;">Cargá ahora y avisanos por el chat · te quedan ' + _remainingLabel(b.remainingMs) + '</div>'
+            + '</div>'
+            + '</div>';
+    }
 
     async function loadStatus() {
         if (!VIP.state || !VIP.state.currentToken) return;
@@ -58,31 +81,25 @@
         // ocupar toda la pantalla con dos cards separados).
         let stripBg, stripBorder, stripContent;
         if (_state.alreadySpun && spin) {
-            const won = Number(spin.prizeARS || 0) > 0;
-            if (won && spin.status === 'credited') {
+            const won = Number(spin.prizePct || 0) > 0;
+            if (won) {
                 stripBg = 'linear-gradient(135deg,#0f4c00,#1a8200)';
                 stripBorder = '#ffd700';
                 stripContent = '<span style="font-size:16px;">🎰</span>'
-                    + '<span style="color:#fff;font-weight:800;flex:1;">Ganaste <strong style="color:#ffd700;">$' + _fmt(spin.prizeARS) + '</strong> hoy · acreditado</span>'
+                    + '<span style="color:#fff;font-weight:800;flex:1;">Ganaste un bono del <strong style="color:#ffd700;">' + _pct(spin.prizePct) + '</strong> hoy</span>'
                     + '<span style="color:#ffd700;font-size:11px;">›</span>';
-            } else if (won && spin.status === 'credit_failed') {
-                stripBg = 'rgba(255,170,102,0.10)';
-                stripBorder = '#ffaa66';
-                stripContent = '<span style="font-size:16px;">⚠️</span>'
-                    + '<span style="color:#fff;font-weight:700;flex:1;">Ganaste $' + _fmt(spin.prizeARS) + ' — acreditación falló, escribinos</span>'
-                    + '<span style="color:#ffaa66;font-size:11px;">›</span>';
             } else {
                 stripBg = 'rgba(0,0,0,0.30)';
                 stripBorder = 'rgba(255,255,255,0.18)';
                 stripContent = '<span style="font-size:16px;opacity:0.7;">🎰</span>'
-                    + '<span style="color:#ccc;flex:1;">Hoy no ganaste · volvé mañana</span>'
+                    + '<span style="color:#ccc;flex:1;">Hoy no ganaste bono · volvé mañana</span>'
                     + '<span style="color:#888;font-size:11px;">›</span>';
             }
         } else {
             stripBg = 'linear-gradient(90deg,#4a0080,#7c00cc)';
             stripBorder = '#ffd700';
             stripContent = '<span style="font-size:16px;">🎰</span>'
-                + '<span style="color:#fff;font-weight:800;flex:1;">Ruleta diaria · <span style="color:#ffd700;">girá y ganá hasta $10.000</span></span>'
+                + '<span style="color:#fff;font-weight:800;flex:1;">Girá tu ruleta · <span style="color:#ffd700;">revisá si tenés un bono vigente</span></span>'
                 + '<span style="background:#ffd700;color:#000;font-weight:900;padding:3px 9px;border-radius:6px;font-size:11px;letter-spacing:0.5px;">GIRAR</span>';
         }
 
@@ -90,6 +107,8 @@
         // ganadores live vive DENTRO del modal (no duplicamos en el home
         // para mantener la pantalla limpia).
         let html = '';
+        // Bono vigente arriba de todo (si lo tiene).
+        html += _activeBonusBannerHtml();
         html += '<div onclick="VIP.roulette && VIP.roulette.open()" style="cursor:pointer;background:' + stripBg + ';border:1px solid ' + stripBorder + ';border-radius:8px;padding:7px 10px;margin:6px auto;max-width:560px;display:flex;align-items:center;gap:8px;font-size:12.5px;">';
         html += stripContent;
         html += '</div>';
@@ -130,7 +149,7 @@
                 '<p style="color:#ddd;margin:0 0 12px;font-size:12px;line-height:1.45;">Últimos 50 ganadores de la ruleta diaria. La lista se actualiza sola.</p>' +
                 '<div id="rouletteWinnersList" style="max-height:60vh;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:12.5px;line-height:1.5;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:6px 8px;"></div>' +
                 '<div id="rouletteWinnersEmpty" style="text-align:center;color:#888;font-size:12px;padding:18px 8px;">Aún no hay ganadores hoy. Sé el primero.</div>' +
-                '<div style="text-align:center;font-size:10.5px;color:#777;margin-top:10px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.10);">🔒 Mostramos las últimas 2 letras del nombre + los números finales. Los premios son reales y se acreditan automáticamente.</div>' +
+                '<div style="text-align:center;font-size:10.5px;color:#777;margin-top:10px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.10);">🔒 Mostramos las últimas 2 letras del nombre + los números finales. Los bonos son reales y se aplican a la próxima carga.</div>' +
             '</div>';
         document.body.appendChild(overlay);
 
@@ -247,35 +266,27 @@
             return;
         }
         const spin = spinResult || _state.spin;
-        const alreadySpun = !!(spin && (spin.prizeARS != null));
+        const alreadySpun = !!(spin && (spin.prizePct != null));
         let html = '<div style="background:linear-gradient(180deg,#1a0033,#0a001a);border:2px solid #ffd700;border-radius:16px;padding:20px 16px;color:#fff;max-width:560px;width:100%;margin:14px auto;position:relative;">';
         html += '<button onclick="VIP.roulette.close()" style="position:absolute;top:10px;right:10px;background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.20);color:#fff;font-size:18px;cursor:pointer;line-height:1;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;">✕</button>';
-        html += '<h2 style="color:#ffd700;text-align:center;margin:0 0 4px;font-size:22px;font-weight:900;letter-spacing:1.5px;padding-right:36px;">🎰 RULETA DIARIA</h2>';
-        html += '<p style="color:#ddd;text-align:center;margin:0 0 14px;font-size:12px;line-height:1.4;">1 giro por día · auto-acreditación si ganás</p>';
+        html += '<h2 style="color:#ffd700;text-align:center;margin:0 0 4px;font-size:21px;font-weight:900;letter-spacing:1px;padding-right:36px;">🎰 GIRÁ TU RULETA</h2>';
+        html += '<p style="color:#ddd;text-align:center;margin:0 0 14px;font-size:12px;line-height:1.4;">1 giro por día · revisá si te llevás un bono vigente</p>';
 
         if (alreadySpun) {
             // Estado: ya giró hoy.
-            const won = Number(spin.prizeARS || 0) > 0;
-            if (won && spin.status === 'credited') {
+            const won = Number(spin.prizePct || 0) > 0;
+            if (won) {
                 html += '<div id="rouletteResultBox" style="background:linear-gradient(135deg,rgba(102,255,102,0.10),rgba(255,215,0,0.10));border:2px solid #66ff66;border-radius:14px;padding:24px 16px;text-align:center;margin-bottom:12px;">';
                 html += '<div style="font-size:60px;line-height:1;margin-bottom:8px;">🎉</div>';
-                html += '<div style="color:#66ff66;font-size:13px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px;">¡GANASTE!</div>';
-                html += '<div style="color:#fff;font-size:32px;font-weight:900;margin-bottom:6px;">$' + _fmt(spin.prizeARS) + '</div>';
-                html += '<div style="background:rgba(102,255,102,0.20);border:1px solid #66ff66;border-radius:8px;padding:9px 12px;margin-top:10px;color:#fff;font-size:13px;font-weight:800;">✅ Acreditado a tu saldo automáticamente</div>';
-                if (spin.creditTxId) html += '<div style="color:#888;font-size:10px;margin-top:6px;font-family:monospace;">tx: ' + _esc(spin.creditTxId) + '</div>';
+                html += '<div style="color:#66ff66;font-size:13px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px;">¡GANASTE UN BONO!</div>';
+                html += '<div style="color:#fff;font-size:38px;font-weight:900;margin-bottom:6px;">' + _pct(spin.prizePct) + '</div>';
+                html += '<div style="background:rgba(102,255,102,0.20);border:1px solid #66ff66;border-radius:8px;padding:10px 12px;margin-top:10px;color:#fff;font-size:13px;font-weight:800;line-height:1.45;">🎁 Bono vigente por <strong>1 hora</strong>. Cargá ahora y avisanos por el chat — te aplicamos un <strong>+' + _pct(spin.prizePct) + '</strong> sobre tu carga.</div>';
                 html += '</div>';
 
                 // CTA comunidad — el owner pidió que recomendemos entrar al
                 // grupo cuando ganen, para que reciban novedades, problemas
                 // con la página, juegos de la semana, problemas con el banco.
                 html += _communityRecommendCard();
-            } else if (won && spin.status === 'credit_failed') {
-                html += '<div style="background:rgba(255,170,102,0.10);border:2px solid #ffaa66;border-radius:14px;padding:20px 16px;text-align:center;margin-bottom:12px;">';
-                html += '<div style="font-size:48px;margin-bottom:6px;">⚠️</div>';
-                html += '<div style="color:#ffaa66;font-size:13px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px;">PREMIO PENDIENTE</div>';
-                html += '<div style="color:#fff;font-size:24px;font-weight:900;margin-bottom:6px;">$' + _fmt(spin.prizeARS) + '</div>';
-                html += '<div style="color:#ffd0a0;font-size:12px;margin-top:8px;">Ganaste pero la acreditación automática falló. Escribinos por WhatsApp al número principal y te lo cargamos.</div>';
-                html += '</div>';
             } else {
                 html += '<div style="background:rgba(0,0,0,0.30);border:1px solid rgba(255,255,255,0.20);border-radius:14px;padding:24px 16px;text-align:center;margin-bottom:12px;">';
                 html += '<div style="font-size:54px;margin-bottom:6px;">😔</div>';
@@ -285,12 +296,11 @@
             }
             html += '<button onclick="VIP.roulette.close()" style="width:100%;background:rgba(255,255,255,0.08);color:#fff;border:1px solid rgba(255,255,255,0.20);padding:12px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;">CERRAR</button>';
         } else {
-            // Estado: aún no giró. Ícono 🎰 con animación + CTA. Sin tabla
-            // de probabilidades (el reparto ahora es por monto diario).
+            // Estado: aún no giró. Ícono 🎰 con animación + CTA.
             html += '<div id="rouletteResultBox" style="background:linear-gradient(135deg,#4a0080,#7c00cc);border:2px solid #ffd700;border-radius:14px;padding:28px 16px;text-align:center;margin-bottom:12px;box-shadow:inset 0 0 30px rgba(255,215,0,0.20);">';
             html += '<div style="font-size:72px;line-height:1;margin-bottom:6px;animation:rouletteIcon 2s ease-in-out infinite;">🎰</div>';
             html += '<div style="color:#ffd700;font-size:16px;font-weight:900;letter-spacing:1px;margin-bottom:4px;">Tu giro de hoy te espera</div>';
-            html += '<div style="color:#fff;font-size:13px;margin-bottom:14px;opacity:0.92;">Tocá <strong>GIRAR</strong> y la suerte decide. Si ganás, se acredita solo a tu saldo.</div>';
+            html += '<div style="color:#fff;font-size:13px;margin-bottom:14px;opacity:0.92;">Tocá <strong>GIRAR</strong> y la suerte decide. Si ganás, te llevás un <strong>bono</strong> para tu próxima carga (vigente 1h).</div>';
             html += '<button id="rouletteSpinBtn" onclick="VIP.roulette.spin()" style="background:linear-gradient(135deg,#ffd700,#f7931e);color:#000;border:none;padding:16px 40px;border-radius:12px;font-weight:900;font-size:18px;cursor:pointer;letter-spacing:2px;box-shadow:0 4px 16px rgba(255,215,0,0.50);">🎰 GIRAR</button>';
             html += '</div>';
             html += '<style>@keyframes rouletteIcon { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }</style>';
@@ -315,7 +325,7 @@
         html += '  </div>';
         html += '  <div id="rouletteModalWinnersList" style="max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:12px;line-height:1.5;"></div>';
         html += '  <div id="rouletteModalWinnersEmpty" style="text-align:center;color:#888;font-size:11.5px;padding:12px 8px;">Todavía no hay ganadores hoy. Sé el primero — girá la ruleta.</div>';
-        html += '  <div style="text-align:center;font-size:10px;color:#777;margin-top:7px;padding-top:7px;border-top:1px dashed rgba(255,255,255,0.10);">🔒 Nombres parcialmente ocultos. Los premios son reales y se acreditan automáticamente.</div>';
+        html += '  <div style="text-align:center;font-size:10px;color:#777;margin-top:7px;padding-top:7px;border-top:1px dashed rgba(255,255,255,0.10);">🔒 Nombres parcialmente ocultos. Los bonos son reales y se aplican a la próxima carga.</div>';
         html += '</div>';
 
         html += '</div>';
@@ -368,16 +378,22 @@
             // Construimos un "spin" del shape que espera _renderModal y refrescamos.
             _state.alreadySpun = true;
             _state.spin = {
-                prizeARS: d.prize.prizeARS,
+                prizePct: d.prize.prizePct,
                 prizeLabel: d.prize.prizeLabel,
                 status: d.prize.status,
-                spunAt: new Date().toISOString(),
-                creditTxId: d.prize.transactionId || null
+                spunAt: new Date().toISOString()
             };
+            // Si ganó, ya tiene un bono vigente — reflejarlo en el estado para
+            // que el banner del home aparezca sin re-fetch.
+            if (Number(d.prize.prizePct || 0) > 0 && d.prize.bonusExpiresAt) {
+                _state.activeBonus = {
+                    pct: d.prize.prizePct,
+                    expiresAt: d.prize.bonusExpiresAt,
+                    remainingMs: new Date(d.prize.bonusExpiresAt).getTime() - Date.now()
+                };
+            }
             _renderModal();
             renderHomeCard();
-            // Refrescar saldo del header si la app lo expone.
-            try { if (window.VIP && VIP.auth && typeof VIP.auth.refreshBalance === 'function') VIP.auth.refreshBalance(); } catch (_) {}
         } catch (e) {
             if (box) box.innerHTML = '<div style="color:#ff8080;padding:20px;">Error de conexión</div>';
         } finally {
@@ -406,7 +422,7 @@
             } catch (_) { hhmm = ''; }
             html += '<div class="winner-row' + (w.isMe ? ' is-me' : '') + '">';
             html += '<span class="winner-user">👤 ' + _esc(w.username) + '</span>';
-            html += '<span class="winner-prize">+$' + _fmt(w.prizeARS) + '</span>';
+            html += '<span class="winner-prize">+' + _pct(w.prizePct) + '</span>';
             html += '<span class="winner-time">' + hhmm + '</span>';
             html += '</div>';
         }

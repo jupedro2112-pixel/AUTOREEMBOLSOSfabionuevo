@@ -156,6 +156,14 @@
                     <span>💬</span>
                     <span><strong>Chat / Soporte</strong> <span id="chatNavBadge" style="margin-left:auto;display:none;min-width:18px;height:18px;line-height:18px;text-align:center;background:#ff3030;color:#fff;font-size:10px;font-weight:900;border-radius:9px;padding:0 5px;box-sizing:border-box;">0</span></span>
                 </a>
+                <a href="#" class="nav-item" data-section="cbu" style="background:rgba(0,200,150,0.08);border-left:3px solid #00c896;">
+                    <span>💳</span>
+                    <span><strong>CBU para cargas</strong></span>
+                </a>
+                <a href="#" class="nav-item" data-section="commands" style="background:rgba(0,212,255,0.08);border-left:3px solid #00d4ff;">
+                    <span>⚡</span>
+                    <span><strong>Comandos</strong></span>
+                </a>
                 <div style="height:18px;border-top:1px dashed rgba(255,255,255,0.10);margin:14px 0 6px;"></div>
                 <a href="#" class="nav-item" data-section="teams" data-protected-pin="teams" style="background:rgba(212,175,55,0.06);border-left:3px solid #d4af37;">
                     <span>📊</span>
@@ -240,19 +248,7 @@
                     <span>Reembolsos pendientes</span>
                 </a>
 
-                <div class="nav-section-title">🎫 Sorteos</div>
-                <a href="#" class="nav-item" data-section="raffles">
-                    <span>💰</span>
-                    <span>Sorteos semanales pagos</span>
-                </a>
-                <a href="#" class="nav-item" data-section="rafflesFree">
-                    <span>🎁</span>
-                    <span>Sorteo gratis</span>
-                </a>
-                <a href="#" class="nav-item" data-section="rafflesLightning">
-                    <span>⚡</span>
-                    <span>Sorteo relámpago</span>
-                </a>
+                <!-- Sorteos eliminados por completo (ya no funcionan). -->
                 <a href="#" class="nav-item" data-section="quiniela">
                     <span>🎰</span>
                     <span>Quiniela</span>
@@ -878,20 +874,80 @@
                     <!-- Columna derecha: hilo activo -->
                     <div class="adminchat-thread">
                         <div id="adminChatThreadHeader" class="adminchat-thread-head" style="display:none;">
-                            <div>
-                                <div id="adminChatActiveName" class="adminchat-active-name">—</div>
-                                <div id="adminChatActiveMeta" class="adminchat-active-meta"></div>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                                <div>
+                                    <div id="adminChatActiveName" class="adminchat-active-name">—</div>
+                                    <div id="adminChatActiveMeta" class="adminchat-active-meta"></div>
+                                </div>
+                                <div id="adminChatBonusBadge" style="display:none;"></div>
                             </div>
                         </div>
                         <div id="adminChatMessages" class="adminchat-messages">
                             <div class="adminchat-placeholder">Elegí una conversación de la izquierda para ver y responder.</div>
                         </div>
                         <div id="adminChatComposer" class="adminchat-composer" style="display:none;">
-                            <textarea id="adminChatInput" rows="1" placeholder="Escribí tu respuesta…" maxlength="2000"></textarea>
+                            <button type="button" class="adminchat-cmd-btn" onclick="openAdminCmdMenu()" title="Insertar un comando">⚡</button>
+                            <textarea id="adminChatInput" rows="1" placeholder="Escribí tu respuesta…  (podés usar comandos: /cbu)" maxlength="2000"></textarea>
                             <button id="adminChatSendBtn" type="button" onclick="sendAdminMessage()">Enviar</button>
                         </div>
                     </div>
                 </div>
+                <style>
+                    .adminchat-cmd-btn { flex-shrink:0; width:42px; height:40px; border:1px solid rgba(0,212,255,0.45);
+                        border-radius:10px; background:rgba(0,212,255,0.10); color:#00d4ff; font-size:18px; cursor:pointer; }
+                    .adminchat-cmd-btn:hover { background:rgba(0,212,255,0.22); }
+                </style>
+            </section>
+
+            <!-- ============================================
+                 SECCIÓN: CBU PARA CARGAS
+                 Edita la config 'cbu' (banco/titular/número/alias) que el
+                 cliente recibe al tocar el botón CBU del chat.
+                 ============================================ -->
+            <section id="cbuSection" class="section">
+                <div class="panel-header">
+                    <h2>💳 CBU para cargas</h2>
+                    <button class="refresh-btn" onclick="loadCbuAdmin()" title="Recargar">🔄</button>
+                </div>
+                <div style="max-width:520px;">
+                    <p style="color:#aaa;font-size:12.5px;line-height:1.5;margin-bottom:14px;">Estos son los datos que recibe el cliente cuando toca el botón <strong style="color:#00e0a0;">💳 CBU</strong> en el chat. Cuando cambie el CBU, actualizalo acá. <em>Solo el admin principal puede modificarlo.</em></p>
+                    <label class="cbu-field">Banco<input id="cbuBank" type="text" placeholder="Ej: Mercado Pago"></label>
+                    <label class="cbu-field">Titular<input id="cbuTitular" type="text" placeholder="Nombre y apellido del titular"></label>
+                    <label class="cbu-field">CBU / CVU<input id="cbuNumber" type="text" placeholder="22 dígitos" inputmode="numeric"></label>
+                    <label class="cbu-field">Alias<input id="cbuAlias" type="text" placeholder="alias.del.cbu"></label>
+                    <button class="btn-primary" onclick="saveCbuAdmin()" style="margin-top:6px;">💾 Guardar CBU</button>
+                    <div id="cbuAdminStatus" style="margin-top:10px;font-size:13px;font-weight:700;"></div>
+                </div>
+                <style>
+                    .cbu-field { display:block; margin-bottom:12px; color:#cfd3dc; font-size:12.5px; font-weight:700; }
+                    .cbu-field input { display:block; width:100%; box-sizing:border-box; margin-top:5px; padding:10px 12px;
+                        border-radius:9px; border:1px solid rgba(255,255,255,0.14); background:rgba(255,255,255,0.05);
+                        color:#fff; font-size:14px; outline:none; }
+                    .cbu-field input:focus { border-color:rgba(0,200,150,0.6); }
+                </style>
+            </section>
+
+            <!-- ============================================
+                 SECCIÓN: COMANDOS
+                 CRUD de Command. El agente los envía en el chat escribiendo
+                 el nombre (ej. /cbu) — el backend responde al cliente con el
+                 texto del comando.
+                 ============================================ -->
+            <section id="commandsSection" class="section">
+                <div class="panel-header">
+                    <h2>⚡ Comandos</h2>
+                    <button class="refresh-btn" onclick="loadCommandsAdmin()" title="Recargar">🔄</button>
+                </div>
+                <p style="color:#aaa;font-size:12.5px;line-height:1.5;max-width:640px;margin-bottom:14px;">El agente puede enviar un comando desde el chat escribiendo su nombre (ej. <code style="color:#00d4ff;">/cbu</code>) o tocando el botón <strong style="color:#00d4ff;">⚡</strong> del chat. El cliente recibe la respuesta configurada. Acá creás, editás o borrás comandos.</p>
+                <div style="background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.10);border-radius:12px;padding:14px;max-width:640px;margin-bottom:16px;">
+                    <div style="color:#00d4ff;font-weight:800;font-size:13px;margin-bottom:10px;">➕ Nuevo / editar comando</div>
+                    <label class="cbu-field">Nombre (empieza con /)<input id="cmdName" type="text" placeholder="/cbu"></label>
+                    <label class="cbu-field">Descripción (interna)<input id="cmdDesc" type="text" placeholder="Envía los datos del CBU"></label>
+                    <label class="cbu-field">Respuesta que recibe el cliente<textarea id="cmdResponse" rows="3" placeholder="Texto que se le envía al cliente…" style="display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:10px 12px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);color:#fff;font-size:14px;font-family:inherit;outline:none;"></textarea></label>
+                    <button class="btn-primary" onclick="saveCommand()">💾 Guardar comando</button>
+                    <div id="cmdAdminStatus" style="margin-top:10px;font-size:13px;font-weight:700;"></div>
+                </div>
+                <div id="commandsList"><div class="empty-state" style="padding:18px;">Cargando comandos…</div></div>
             </section>
             <style>
                 .adminchat-wrap { display:flex; gap:14px; height:calc(100vh - 180px); min-height:420px; }

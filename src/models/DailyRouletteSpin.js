@@ -26,7 +26,11 @@ const spinSchema = new mongoose.Schema({
 
   // Premio ganado: monto ARS. 0 = sin premio.
   prizeARS: { type: Number, required: true, default: 0, min: 0 },
-  prizeLabel: { type: String, default: '' }, // ej. "$10.000", "SIN PREMIO"
+  // Premio en PORCENTAJE de bono (10/20/30). 0 = sin premio. Reemplaza al
+  // premio en plata: ahora la ruleta regala un % de bono vigente 1h que el
+  // admin aplica a la próxima carga (no se acredita plata automática).
+  prizePct: { type: Number, default: 0, min: 0 },
+  prizeLabel: { type: String, default: '' }, // ej. "20% de bono", "SIN PREMIO"
 
   // Anti-fraude
   ipAddress: { type: String, default: null },

@@ -841,7 +841,10 @@
             color: #fff;
             box-sizing: border-box;
             box-shadow: 0 4px 20px rgba(212,175,55,0.12);
-            order: 1;
+            /* Número principal vigente — JUSTO arriba de los reembolsos
+               (welcome=2, reembolsos header=3). El dueño lo quiere como el
+               "número principal" bien visible antes de los botones de reembolso. */
+            order: 2.9;
         }
         .user-line-vigente .line-label {
             display: block;
@@ -1342,7 +1345,10 @@
             border-radius: 14px;
             box-sizing: border-box;
             color: #fff;
-            order: 100;
+            /* Teléfono opcional del cliente: ARRIBA DE TODO (failsafe). El
+               dueño lo quiere primero para que lo completen por si la página
+               falla y hay que contactarlos por otro medio. */
+            order: -5;
         }
         .backup-phone-card-title {
             color: #1f8cff;
@@ -2568,10 +2574,7 @@
                 <button id="plataformaBtn" class="plataforma-btn" title="Ir al Casino" onclick="VIP.ui.openPlatformModal()">
                     🎰 CASINO
                 </button>
-                <!-- BOTÓN SORTEOS - OCULTO por pedido del owner (sorteos pausados). El backend sigue activo; revertir quitando display:none. -->
-                <button id="rafflesBtn" class="plataforma-btn" title="Sorteos mensuales" onclick="VIP.raffles && VIP.raffles.open()" style="display:none !important;background:linear-gradient(135deg,#d4af37 0%,#f7931e 100%);color:#000;">
-                    🎁 SORTEOS
-                </button>
+                <!-- SORTEOS eliminados por completo (ya no funcionan). -->
                 <!-- BOTÓN CANAL INFORMATIVO - URL configurable desde admin -->
                 <a id="canalInformativoBtn" href="#" target="_blank" rel="noopener noreferrer" class="plataforma-btn" title="Canal Informativo" style="display:none;background:linear-gradient(135deg,#1a73e8 0%,#0d47a1 100%);">
                     📢 CANAL INFORMATIVO
@@ -2599,6 +2602,93 @@
                 <button class="mobile-menu-btn" onclick="VIP.ui.toggleDrawer()" aria-label="Menú">☰</button>
             </div>
         </header>
+
+        <!-- ============================================================
+             CHAT / SOPORTE — INLINE, visible al entrar (sin abrir nada).
+             Reusa VIP.chat / VIP.socket (chatWidget.js). Los ids
+             #chatMessages / #messageInput / #typingIndicator /
+             #sendingIndicator son los que espera VIP.chat por contrato.
+             Botón CBU al lado del adjuntar: envía los datos del CBU al chat.
+             ============================================================ -->
+        <section id="supportChatPanel" class="support-chat-inline">
+            <div class="scp-header">
+                <div class="scp-title">
+                    <span class="scp-dot"></span>
+                    <div>
+                        <div class="scp-title-main">💬 Chat de soporte</div>
+                        <div class="scp-title-sub">Escribinos para cargar, retirar o cualquier consulta</div>
+                    </div>
+                </div>
+            </div>
+            <div id="chatMessages" class="scp-messages"></div>
+            <div id="typingIndicator" class="scp-typing" style="display:none;"></div>
+            <div id="sendingIndicator" class="scp-sending" style="display:none;">📎 Enviando archivo…</div>
+            <div class="scp-input-row">
+                <button type="button" id="chatAttachBtn" class="scp-attach" title="Adjuntar imagen o video" aria-label="Adjuntar archivo">📎</button>
+                <button type="button" id="chatCbuBtn" class="scp-cbu" title="Enviar los datos del CBU al chat" aria-label="Pedir CBU">💳 CBU</button>
+                <input type="file" id="chatFileInput" accept="image/*,video/*" style="display:none;">
+                <textarea id="messageInput" class="scp-input" rows="1" placeholder="Escribí tu mensaje…" maxlength="2000"></textarea>
+                <button type="button" id="chatSendBtn" class="scp-send" aria-label="Enviar mensaje">➤</button>
+            </div>
+        </section>
+        <style>
+            /* Chat inline dentro del home de reembolsos. order 3.2 = justo
+               debajo de los reembolsos (header order 3), visible sin scrollear. */
+            .support-chat-inline {
+                order: 3.2;
+                width: calc(100% - 24px); max-width: 560px; margin: 10px auto;
+                display: flex; flex-direction: column;
+                background: linear-gradient(180deg, #1a0033 0%, #0d0020 100%);
+                border: 1px solid rgba(255,215,0,0.22);
+                border-radius: 14px; overflow: hidden;
+                box-shadow: 0 6px 22px rgba(0,0,0,0.45);
+            }
+            .support-chat-inline .scp-header {
+                flex-shrink: 0; display: flex; align-items: center; gap: 10px;
+                padding: 11px 14px;
+                background: linear-gradient(135deg, #2a0052 0%, #1a0033 100%);
+                border-bottom: 1px solid rgba(255,215,0,0.18);
+            }
+            .support-chat-inline .scp-title { display: flex; align-items: center; gap: 10px; }
+            .support-chat-inline .scp-dot { width: 9px; height: 9px; border-radius: 50%; background: #25d366; box-shadow: 0 0 8px #25d366; flex-shrink: 0; }
+            .support-chat-inline .scp-title-main { color: #ffd700; font-weight: 800; font-size: 14px; }
+            .support-chat-inline .scp-title-sub { color: #b9a9d6; font-size: 11px; }
+            .support-chat-inline .scp-messages {
+                height: 300px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+                padding: 12px; display: flex; flex-direction: column; gap: 2px;
+            }
+            .support-chat-inline .scp-typing { padding: 0 14px 4px; color: #b9a9d6; font-size: 11.5px; font-style: italic; }
+            .support-chat-inline .scp-sending { padding: 0 14px 4px; color: #ffd700; font-size: 11.5px; }
+            .support-chat-inline .scp-input-row {
+                flex-shrink: 0; display: flex; align-items: flex-end; gap: 7px;
+                padding: 10px; background: rgba(0,0,0,0.35);
+                border-top: 1px solid rgba(255,215,0,0.14);
+            }
+            .support-chat-inline .scp-attach, .support-chat-inline .scp-send {
+                flex-shrink: 0; width: 40px; height: 40px; border: none; border-radius: 10px;
+                cursor: pointer; font-size: 18px; line-height: 1;
+                display: flex; align-items: center; justify-content: center;
+            }
+            .support-chat-inline .scp-attach { background: rgba(255,255,255,0.08); color: #ddd; }
+            .support-chat-inline .scp-attach:hover { background: rgba(255,255,255,0.16); }
+            .support-chat-inline .scp-cbu {
+                flex-shrink: 0; height: 40px; padding: 0 12px; border: 1px solid rgba(0,200,150,0.5);
+                border-radius: 10px; cursor: pointer; font-size: 12.5px; font-weight: 800;
+                background: rgba(0,200,150,0.12); color: #00e0a0; white-space: nowrap;
+                display: flex; align-items: center; justify-content: center;
+            }
+            .support-chat-inline .scp-cbu:hover { background: rgba(0,200,150,0.22); }
+            .support-chat-inline .scp-send { background: linear-gradient(135deg, #25d366, #128c45); color: #fff; font-weight: 900; }
+            .support-chat-inline .scp-send:hover { filter: brightness(1.1); }
+            .support-chat-inline .scp-input {
+                flex: 1; min-width: 0; min-height: 40px; max-height: 120px; resize: none;
+                border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
+                background: rgba(255,255,255,0.06); color: #fff;
+                padding: 10px 12px; font-size: 14px; font-family: inherit; line-height: 1.35; outline: none;
+            }
+            .support-chat-inline .scp-input::placeholder { color: #8a7caa; }
+            .support-chat-inline .scp-input:focus { border-color: rgba(255,215,0,0.45); }
+        </style>
 
         <!-- Modal: Información importante (bonos/regalos + verificación de app) -->
         <div id="infoImportantModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:26000;align-items:center;justify-content:center;padding:14px;overflow-y:auto;-webkit-overflow-scrolling:touch;" onclick="if(event.target===event.currentTarget)closeInfoImportant()">
@@ -2813,7 +2903,10 @@
             <div class="balance-row-v2">
                 <span class="balance-amount-inline" id="userBalanceAmount">$0</span>
             </div>
-            <button id="goToPlatformBtn" type="button" class="platform-btn-cta">
+            <!-- Botón CASINO / Abrir plataforma OCULTO por pedido del dueño
+                 (las cargas ahora van por el chat). El backend sigue intacto;
+                 revertir quitando el display:none. -->
+            <button id="goToPlatformBtn" type="button" class="platform-btn-cta" style="display:none !important;">
                 🎰 Abrir plataforma
             </button>
         </div>
@@ -3012,6 +3105,36 @@
 
             <button type="button" id="installHeroBtn" class="install-hero-btn">📲 INSTALAR APP</button>
         </div>
+
+        <!-- Reseñas en MENÚ DESLIZANTE: por defecto colapsado para limpiar el
+             home. Al tocar se expanden el mini-resumen + form + feed. -->
+        <button type="button" id="reviewsDrawerToggle" class="reviews-drawer-toggle" onclick="toggleReviewsDrawer()">
+            <span>⭐ Opiniones — leé las de la gente y dejá la tuya</span>
+            <span class="reviews-drawer-arrow">▾</span>
+        </button>
+        <style>
+            .reviews-drawer-toggle {
+                order: 0.9;
+                display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                width: calc(100% - 24px); max-width: 560px; margin: 8px auto 0;
+                background: rgba(255,215,0,0.06); border: 1px solid rgba(255,215,0,0.30);
+                color: #ffd700; font-weight: 800; font-size: 12.5px; padding: 10px 14px;
+                border-radius: 10px; cursor: pointer; text-align: left;
+            }
+            .reviews-drawer-arrow { transition: transform .2s ease; flex-shrink: 0; }
+            #chatScreen.reviews-open .reviews-drawer-arrow { transform: rotate(180deg); }
+            /* Colapsado por defecto: ocultar mini + form + feed. !important para
+               ganarle a los estilos inline que setea reviews.js al cargar. */
+            #chatScreen:not(.reviews-open) #reviewMiniSummary,
+            #chatScreen:not(.reviews-open) #reviewFormCard,
+            #chatScreen:not(.reviews-open) #reviewsFeedCard { display: none !important; }
+        </style>
+        <script>
+            window.toggleReviewsDrawer = function () {
+                var s = document.getElementById('chatScreen');
+                if (s) s.classList.toggle('reviews-open');
+            };
+        </script>
 
         <!-- Refunds-only: Resumen chico de opiniones — aparece solo después
              de que el user vote. Reemplaza el form para que el espacio no
@@ -4502,7 +4625,6 @@
     <script src="/js/chatWidget.js" defer></script>
     <script src="/js/refunds.js" defer></script>
     <script src="/js/reviews.js" defer></script>
-    <script src="/js/raffles.js" defer></script>
     <script src="/js/roulette.js" defer></script>
     <script src="/js/notifcheck.js" defer></script>
     <script src="/js/fire.js" defer></script>
@@ -6336,149 +6458,116 @@
         console.log('[PWA] Firebase y PWA inicializados correctamente');
     </script>
     
+
     <!-- ============================================================
-         WIDGET DE CHAT / SOPORTE (usuario)
-         FAB flotante + panel. Reusa VIP.chat / VIP.socket (chatWidget.js).
-         Los ids #chatMessages / #messageInput / #typingIndicator /
-         #sendingIndicator son los que espera VIP.chat por contrato.
+         TEMA PREMIUM — plata + oro, contornos finos y profundidad.
+         Bloque de override al final (gana por orden de cascada) para dar
+         un look exclusivo sin reescribir cada regla. Solo color / borde /
+         sombra / tipografía: NO toca el layout (orders, flex, tamaños).
          ============================================================ -->
-    <button id="chatFab" type="button" aria-label="Abrir chat de soporte" style="display:none;">
-        <span class="chat-fab-icon">💬</span>
-        <span id="chatFabBadge" class="chat-fab-badge" style="display:none;">0</span>
-    </button>
-    <div id="supportChatPanel" class="support-chat-panel" aria-hidden="true">
-        <div class="scp-header">
-            <div class="scp-title">
-                <span class="scp-dot"></span>
-                <div>
-                    <div class="scp-title-main">Soporte</div>
-                    <div class="scp-title-sub">Te respondemos por acá</div>
-                </div>
-            </div>
-            <button id="chatPanelClose" type="button" class="scp-close" aria-label="Cerrar chat">✕</button>
-        </div>
-        <div id="chatMessages" class="scp-messages"></div>
-        <div id="typingIndicator" class="scp-typing" style="display:none;"></div>
-        <div id="sendingIndicator" class="scp-sending" style="display:none;">📎 Enviando archivo…</div>
-        <div class="scp-input-row">
-            <button type="button" id="chatAttachBtn" class="scp-attach" title="Adjuntar imagen o video" aria-label="Adjuntar archivo">📎</button>
-            <input type="file" id="chatFileInput" accept="image/*,video/*" style="display:none;">
-            <textarea id="messageInput" class="scp-input" rows="1" placeholder="Escribí tu mensaje…" maxlength="2000"></textarea>
-            <button type="button" id="chatSendBtn" class="scp-send" aria-label="Enviar mensaje">➤</button>
-        </div>
-    </div>
-    <style>
-        /* ---- Botón flotante (FAB) ---- */
-        #chatFab {
-            position: fixed;
-            right: max(env(safe-area-inset-right), 16px);
-            bottom: max(env(safe-area-inset-bottom), 16px);
-            /* Por encima del contenido y la barra fija (z~9998), pero por debajo
-               de los modales full-screen (z 20000+) para no flotar sobre ellos. */
-            z-index: 15000;
-            width: 58px; height: 58px;
-            border: none; border-radius: 50%;
-            background: linear-gradient(135deg, #25d366 0%, #128c45 100%);
-            box-shadow: 0 6px 20px rgba(0,0,0,0.45), 0 0 0 4px rgba(37,211,102,0.18);
-            cursor: pointer;
-            align-items: center; justify-content: center;
-            transition: transform .15s ease, opacity .15s ease;
-        }
-        #chatFab:hover { transform: scale(1.06); }
-        #chatFab:active { transform: scale(0.96); }
-        #chatFab.hidden-while-open { opacity: 0; pointer-events: none; }
-        #chatFab .chat-fab-icon { font-size: 26px; line-height: 1; }
-        #chatFab .chat-fab-badge {
-            position: absolute; top: -3px; right: -3px;
-            min-width: 20px; height: 20px; padding: 0 5px;
-            background: #ff3030; color: #fff;
-            font-size: 11px; font-weight: 900; line-height: 20px;
-            border-radius: 10px; box-sizing: border-box;
-            display: flex; align-items: center; justify-content: center;
-            border: 2px solid #0a0015;
+    <style id="premiumTheme">
+        :root {
+            --pr-bg-1: #0c0c10;
+            --pr-bg-2: #14141b;
+            --pr-gold: #d4af37;
+            --pr-gold-soft: #e8c86a;
+            --pr-silver: #c6cbd4;
+            --pr-silver-2: #8f96a3;
+            --pr-line: rgba(212,175,55,0.30);
+            --pr-line-soft: rgba(198,203,212,0.18);
+            --pr-shadow: 0 8px 26px rgba(0,0,0,0.55), 0 2px 6px rgba(0,0,0,0.40);
+            --pr-inset: inset 0 1px 0 rgba(255,255,255,0.06);
         }
 
-        /* ---- Panel de chat ---- */
-        .support-chat-panel {
-            position: fixed;
-            right: max(env(safe-area-inset-right), 14px);
-            bottom: calc(max(env(safe-area-inset-bottom), 16px) + 4px);
-            z-index: 15001;
-            width: 370px; max-width: calc(100vw - 24px);
-            height: 540px; max-height: calc(100dvh - 90px);
-            display: flex; flex-direction: column;
-            background: linear-gradient(180deg, #1a0033 0%, #0d0020 100%);
-            border: 1px solid rgba(255,215,0,0.22);
-            border-radius: 16px; overflow: hidden;
-            box-shadow: 0 12px 40px rgba(0,0,0,0.6);
-            opacity: 0; transform: translateY(16px) scale(0.98);
-            pointer-events: none;
-            transition: opacity .18s ease, transform .18s ease;
-        }
-        .support-chat-panel.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
-
-        .scp-header {
-            flex-shrink: 0;
-            display: flex; align-items: center; justify-content: space-between;
-            gap: 10px; padding: 12px 14px;
-            background: linear-gradient(135deg, #2a0052 0%, #1a0033 100%);
-            border-bottom: 1px solid rgba(255,215,0,0.20);
-        }
-        .scp-title { display: flex; align-items: center; gap: 10px; }
-        .scp-dot { width: 9px; height: 9px; border-radius: 50%; background: #25d366; box-shadow: 0 0 8px #25d366; flex-shrink: 0; }
-        .scp-title-main { color: #ffd700; font-weight: 800; font-size: 14px; letter-spacing: .3px; }
-        .scp-title-sub { color: #b9a9d6; font-size: 11px; }
-        .scp-close {
-            background: rgba(255,255,255,0.08); border: none; color: #fff;
-            width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
-            font-size: 15px; line-height: 1; flex-shrink: 0;
-        }
-        .scp-close:hover { background: rgba(255,80,80,0.25); }
-
-        .scp-messages {
-            flex: 1; min-height: 0; overflow-y: auto;
-            padding: 12px; display: flex; flex-direction: column; gap: 2px;
-            -webkit-overflow-scrolling: touch;
+        /* Fondo del home: charcoal premium con leve viñeta dorada arriba,
+           en lugar del violeta saturado. */
+        #chatScreen.chat-screen:not(.hidden) {
+            background:
+                radial-gradient(120% 80% at 50% -10%, rgba(212,175,55,0.10) 0%, rgba(212,175,55,0) 45%),
+                linear-gradient(180deg, var(--pr-bg-2) 0%, var(--pr-bg-1) 100%) !important;
         }
 
-        .scp-typing { padding: 0 14px 4px; color: #b9a9d6; font-size: 11.5px; font-style: italic; }
-        .scp-sending { padding: 0 14px 4px; color: #ffd700; font-size: 11.5px; }
+        /* Título de bienvenida: tipografía más sobria, dorado degradado. */
+        .refunds-welcome h2 {
+            background: linear-gradient(180deg, #f4e6b0 0%, var(--pr-gold) 100%);
+            -webkit-background-clip: text; background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px !important; font-weight: 800 !important;
+        }
 
-        .scp-input-row {
-            flex-shrink: 0;
-            display: flex; align-items: flex-end; gap: 8px;
-            padding: 10px; background: rgba(0,0,0,0.35);
-            border-top: 1px solid rgba(255,215,0,0.14);
+        /* Botones de reembolso: chapado oro/plata con contorno y profundidad,
+           reemplazando los gradientes saturados por tono unificado. */
+        #chatScreen .header-center .refund-btn,
+        #chatScreen .header-center .refund-btn.daily,
+        #chatScreen .header-center .refund-btn.weekly,
+        #chatScreen .header-center .refund-btn.monthly {
+            background: linear-gradient(180deg, #1d1d26 0%, #121219 100%) !important;
+            border: 1px solid var(--pr-line) !important;
+            box-shadow: var(--pr-shadow), var(--pr-inset) !important;
+            color: #f3ead0 !important;
         }
-        .scp-attach, .scp-send {
-            flex-shrink: 0; width: 40px; height: 40px;
-            border: none; border-radius: 10px; cursor: pointer;
-            font-size: 18px; line-height: 1;
-            display: flex; align-items: center; justify-content: center;
+        #chatScreen .header-center .refund-btn:hover { border-color: var(--pr-gold) !important; }
+        #chatScreen .header-center .refund-btn .refund-amount,
+        #chatScreen .header-center .refund-btn.daily .refund-amount,
+        #chatScreen .header-center .refund-btn.weekly .refund-amount,
+        #chatScreen .header-center .refund-btn.monthly .refund-amount {
+            color: var(--pr-gold-soft) !important; text-shadow: 0 1px 2px rgba(0,0,0,0.5);
         }
-        .scp-attach { background: rgba(255,255,255,0.08); color: #ddd; }
-        .scp-attach:hover { background: rgba(255,255,255,0.16); }
-        .scp-send { background: linear-gradient(135deg, #25d366, #128c45); color: #fff; font-weight: 900; }
-        .scp-send:hover { filter: brightness(1.1); }
-        .scp-input {
-            flex: 1; min-height: 40px; max-height: 120px;
-            resize: none; border-radius: 10px;
-            border: 1px solid rgba(255,255,255,0.14);
-            background: rgba(255,255,255,0.06); color: #fff;
-            padding: 10px 12px; font-size: 14px; font-family: inherit;
-            line-height: 1.35; outline: none;
-        }
-        .scp-input::placeholder { color: #8a7caa; }
-        .scp-input:focus { border-color: rgba(255,215,0,0.45); }
+        #chatScreen .header-center .refund-btn .refund-label-full,
+        #chatScreen .header-center .refund-btn .refund-label-short { color: var(--pr-silver) !important; }
 
-        @media (max-width: 480px) {
-            .support-chat-panel {
-                right: 8px; left: 8px; width: auto; max-width: none;
-                bottom: calc(max(env(safe-area-inset-bottom), 12px));
-                height: 72dvh; max-height: calc(100dvh - 70px);
-            }
-            #chatFab { width: 54px; height: 54px; }
+        /* Card de número principal vigente: marco oro/plata, profundidad. */
+        .user-line-vigente {
+            background: linear-gradient(180deg, #16161e 0%, #0e0e14 100%) !important;
+            border: 1px solid var(--pr-line) !important;
+            box-shadow: var(--pr-shadow), var(--pr-inset) !important;
         }
+        .user-line-vigente .line-label { color: var(--pr-silver-2) !important; letter-spacing: 1px !important; }
+
+        /* Saldo en plataforma: plata pulido. */
+        .user-balance-card {
+            background: linear-gradient(180deg, #16161e 0%, #0e0e14 100%) !important;
+            border: 1px solid var(--pr-line-soft) !important;
+            box-shadow: var(--pr-shadow), var(--pr-inset) !important;
+        }
+        .balance-amount-inline {
+            background: linear-gradient(180deg, #eef1f6 0%, var(--pr-silver-2) 100%);
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        /* Teléfono opcional (failsafe, arriba de todo): discreto pero prolijo. */
+        .backup-phone-card {
+            background: linear-gradient(180deg, #15151c 0%, #0e0e13 100%) !important;
+            border: 1px solid var(--pr-line-soft) !important;
+            box-shadow: var(--pr-shadow) !important;
+        }
+
+        /* Chat inline: contorno oro fino + profundidad, header sobrio. */
+        .support-chat-inline {
+            border: 1px solid var(--pr-line) !important;
+            box-shadow: var(--pr-shadow), var(--pr-inset) !important;
+            background: linear-gradient(180deg, #14141b 0%, #0c0c11 100%) !important;
+        }
+        .support-chat-inline .scp-header {
+            background: linear-gradient(180deg, #1b1b24 0%, #141019 100%) !important;
+            border-bottom: 1px solid var(--pr-line) !important;
+        }
+        .support-chat-inline .scp-title-main { color: var(--pr-gold) !important; }
+        .support-chat-inline .scp-send { background: linear-gradient(180deg, var(--pr-gold-soft), var(--pr-gold)) !important; color: #1a1408 !important; }
+        .support-chat-inline .scp-cbu {
+            border-color: var(--pr-line-soft) !important;
+            background: linear-gradient(180deg, #20202a, #16161d) !important; color: var(--pr-silver) !important;
+        }
+
+        /* Toggle de reseñas: barra prolija plata/oro. */
+        .reviews-drawer-toggle {
+            background: linear-gradient(180deg, #16161e 0%, #0f0f15 100%) !important;
+            border: 1px solid var(--pr-line) !important; color: var(--pr-gold-soft) !important;
+            box-shadow: var(--pr-shadow) !important;
+        }
+
+        /* Ruleta — banda de estado y bono: marco oro fino + profundidad. */
+        #rouletteHomeCard > div { box-shadow: var(--pr-shadow) !important; }
     </style>
 
     <!-- Lightbox para imágenes -->
