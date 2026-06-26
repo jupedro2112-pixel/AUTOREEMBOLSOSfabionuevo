@@ -1430,15 +1430,17 @@ const authMiddleware = async (req, res, next) => {
       }
     }
 
-    // Mandatory password change: deshabilitado por requerimiento del cliente.
-    // Si el flag está seteado, lo limpiamos en caliente (self-heal universal)
-    // así nunca se vuelve a disparar el bloqueo. Antes solo los admins se
-    // auto-curaban; ahora aplica a cualquier rol.
-    if (user.mustChangePassword === true) {
+    // Mandatory password change: RE-ACTIVADO (requerimiento: asegurar la cuenta
+    // con clave la próxima vez que entran). Solo auto-curamos a los ADMIN para
+    // que nunca queden trabados; los usuarios normales conservan el flag hasta
+    // que efectivamente ponen su clave (POST /api/auth/change-password, que con
+    // el flag activo NO pide la contraseña vieja). Nadie se desloguea: el token
+    // sigue válido, solo se bloquean el resto de endpoints hasta cambiarla.
+    if (user.mustChangePassword === true && isAdminRole(user.role)) {
       try {
         user.mustChangePassword = false;
         await user.save();
-        logger.info(`[authMiddleware] Auto-cleared mustChangePassword for ${user.username} (role=${user.role})`);
+        logger.info(`[authMiddleware] Auto-cleared mustChangePassword for ADMIN ${user.username}`);
       } catch (e) {
         logger.warn(`[authMiddleware] Failed to auto-clear mustChangePassword for ${user.username}: ${e.message}`);
       }
@@ -7723,6 +7725,31 @@ app.get('/api/admin/config', authMiddleware, adminMiddleware, async (req, res) =
     });
   } catch (error) {
     console.error('Error obteniendo configuración:', error);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+// POST /api/admin/security/force-password — fuerza a poner clave la próxima vez
+// que entran. Sin username → TODOS los usuarios (role:'user'). Con username →
+// solo ese (para PROBAR el flujo primero). No desloguea a nadie. Solo admin.
+app.post('/api/admin/security/force-password', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Solo el administrador principal puede ejecutar esto' });
+    }
+    const username = (req.body && typeof req.body.username === 'string') ? req.body.username.trim() : '';
+    let filter;
+    if (username) {
+      const safe = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter = { username: { $regex: '^' + safe + '$', $options: 'i' }, role: 'user' };
+    } else {
+      filter = { role: 'user', mustChangePassword: { $ne: true } };
+    }
+    const r = await User.updateMany(filter, { $set: { mustChangePassword: true } });
+    logger.info(`[SECURITY] force-password by ${req.user.username} target=${username || 'TODOS'} → ${r.modifiedCount} usuarios marcados`);
+    res.json({ success: true, target: username || 'TODOS', modified: r.modifiedCount });
+  } catch (error) {
+    logger.error(`force-password: ${error.message}`);
     res.status(500).json({ error: 'Error del servidor' });
   }
 });
