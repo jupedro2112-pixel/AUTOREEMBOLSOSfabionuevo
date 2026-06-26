@@ -7754,6 +7754,57 @@ app.post('/api/admin/security/force-password', authMiddleware, adminMiddleware, 
   }
 });
 
+// ============================================
+// UI NUEVO POR EQUIPO (feature flag configurable desde el admin)
+// Lista de prefijos de equipo que ven el UI nuevo. Default ['ato'] si no
+// se configuró nada todavía (preserva el rollout inicial).
+// ============================================
+app.get('/api/config/ui-v2-teams', authMiddleware, async (req, res) => {
+  try {
+    const cfg = await getConfig('uiV2Teams');
+    const teams = (cfg && Array.isArray(cfg.teams)) ? cfg.teams : ['ato'];
+    res.json({ teams });
+  } catch (e) {
+    res.json({ teams: ['ato'] });
+  }
+});
+
+app.get('/api/admin/ui-v2-teams', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const cfg = await getConfig('uiV2Teams');
+    const selected = (cfg && Array.isArray(cfg.teams)) ? cfg.teams : ['ato'];
+    const linesCfg = await getConfig('userLinesByPrefix').catch(() => null);
+    const slots = (linesCfg && Array.isArray(linesCfg.slots)) ? linesCfg.slots : [];
+    const seen = {};
+    const allTeams = [];
+    for (const s of slots) {
+      if (!s || !s.prefix) continue;
+      const p = String(s.prefix).toLowerCase().trim().replace(/[^a-z0-9]/g, '');
+      if (!p || seen[p]) continue;
+      seen[p] = true;
+      allTeams.push({ prefix: p, teamName: (s.teamName || '').trim() });
+    }
+    res.json({ success: true, selected, allTeams });
+  } catch (e) {
+    logger.error(`ui-v2-teams GET: ${e.message}`);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+app.put('/api/admin/ui-v2-teams', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const raw = (req.body && Array.isArray(req.body.teams)) ? req.body.teams : [];
+    const cleaned = raw.map(t => String(t || '').toLowerCase().trim().replace(/[^a-z0-9]/g, '')).filter(Boolean);
+    const teams = Array.from(new Set(cleaned));
+    await setConfig('uiV2Teams', { teams });
+    logger.info(`[UI-FLAG] uiV2Teams set by ${req.user.username}: [${teams.join(', ')}]`);
+    res.json({ success: true, teams });
+  } catch (e) {
+    logger.error(`ui-v2-teams PUT: ${e.message}`);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
 app.post('/api/admin/canal-url', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'admin') {

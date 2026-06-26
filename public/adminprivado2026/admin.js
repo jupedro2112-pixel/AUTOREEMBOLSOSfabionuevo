@@ -464,6 +464,7 @@ function showSection(sectionKey) {
         chat: 'chatSection',
         cbu: 'cbuSection',
         commands: 'commandsSection',
+        uiTeams: 'uiTeamsSection',
         quiniela: 'quinielaSection',
         campaigns: 'campaignsSection',
         teams: 'teamsSection',
@@ -520,6 +521,8 @@ function showSection(sectionKey) {
         loadCbuAdmin();
     } else if (sectionKey === 'commands') {
         loadCommandsAdmin();
+    } else if (sectionKey === 'uiTeams') {
+        loadUiTeams();
     } else if (sectionKey === 'recontact') {
         loadRecontactSection();
     } else if (sectionKey === 'recontactConversions') {
@@ -1009,6 +1012,69 @@ function insertAdminCmd(name) {
     const input = document.getElementById('adminChatInput');
     if (input) { input.value = name + ' '; input.focus(); }
     const m = document.getElementById('adminCmdMenu'); if (m) m.remove();
+}
+
+// ============================================
+// UI NUEVO POR EQUIPO (feature flag) — seleccionar equipos
+// ============================================
+let _uiTeamsAll = [];
+async function loadUiTeams() {
+    const box = document.getElementById('uiTeamsList');
+    if (box) box.innerHTML = '<div class="empty-state" style="padding:18px;">Cargando…</div>';
+    try {
+        const r = await authFetch('/api/admin/ui-v2-teams');
+        const d = await r.json();
+        const selected = (d && d.selected) || [];
+        _uiTeamsAll = (d && d.allTeams) || [];
+        renderUiTeams(_uiTeamsAll, selected);
+    } catch (_) { if (box) box.innerHTML = '<div class="empty-state" style="padding:18px;">Error al cargar.</div>'; }
+}
+
+function uiTeamRow(prefix, label, checked) {
+    return '<label style="display:flex;align-items:center;gap:10px;background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:11px 13px;cursor:pointer;">'
+        + '<input type="checkbox" class="ui-team-cb" value="' + escapeJsArg(prefix) + '" ' + (checked ? 'checked' : '') + ' style="width:18px;height:18px;accent-color:#9b30ff;flex-shrink:0;">'
+        + '<span style="color:#fff;font-weight:700;font-size:13.5px;">' + escapeHtml(label) + '</span>'
+        + '</label>';
+}
+
+function renderUiTeams(allTeams, selected) {
+    const box = document.getElementById('uiTeamsList');
+    if (!box) return;
+    const sel = new Set((selected || []).map(s => String(s).toLowerCase()));
+    const known = new Set(allTeams.map(t => t.prefix));
+    const extras = (selected || []).filter(p => !known.has(String(p).toLowerCase()));
+    let html = '<div style="display:flex;flex-direction:column;gap:8px;">';
+    if (!allTeams.length && !extras.length) {
+        html += '<div class="empty-state" style="padding:14px;">No hay equipos configurados (ver sección Números vigentes). Podés agregar prefijos a mano abajo.</div>';
+    }
+    for (const t of allTeams) {
+        const label = t.teamName ? (t.teamName + ' · ' + t.prefix) : t.prefix;
+        html += uiTeamRow(t.prefix, label, sel.has(t.prefix));
+    }
+    for (const p of extras) {
+        const pp = String(p).toLowerCase();
+        html += uiTeamRow(pp, pp + ' · (manual)', true);
+    }
+    html += '</div>';
+    box.innerHTML = html;
+}
+
+async function saveUiTeams() {
+    const s = document.getElementById('uiTeamsStatus');
+    const checks = Array.prototype.slice.call(document.querySelectorAll('.ui-team-cb'));
+    let teams = checks.filter(c => c.checked).map(c => c.value);
+    const extraRaw = ((document.getElementById('uiTeamsExtra') || {}).value || '');
+    const extra = extraRaw.split(',').map(x => x.trim().toLowerCase().replace(/[^a-z0-9]/g, '')).filter(Boolean);
+    teams = Array.from(new Set(teams.concat(extra)));
+    try {
+        const r = await authFetch('/api/admin/ui-v2-teams', { method: 'PUT', body: JSON.stringify({ teams }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+            if (s) { s.textContent = '✅ Guardado: ' + (d.teams && d.teams.length ? d.teams.join(', ') : '(ningún equipo → todos ven el viejo)'); s.style.color = '#66ff66'; }
+            const ex = document.getElementById('uiTeamsExtra'); if (ex) ex.value = '';
+            loadUiTeams();
+        } else { if (s) { s.textContent = '❌ ' + (d.error || 'Error'); s.style.color = '#ff8080'; } }
+    } catch (_) { if (s) { s.textContent = '❌ Error de conexión'; s.style.color = '#ff8080'; } }
 }
 
 function ensureRefundDateDefaults(type) {

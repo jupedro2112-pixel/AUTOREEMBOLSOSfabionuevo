@@ -164,6 +164,10 @@
                     <span>⚡</span>
                     <span><strong>Comandos</strong></span>
                 </a>
+                <a href="#" class="nav-item" data-section="uiTeams" style="background:rgba(155,48,255,0.08);border-left:3px solid #9b30ff;">
+                    <span>🎚️</span>
+                    <span><strong>UI nuevo por equipo</strong></span>
+                </a>
                 <div style="height:18px;border-top:1px dashed rgba(255,255,255,0.10);margin:14px 0 6px;"></div>
                 <a href="#" class="nav-item" data-section="teams" data-protected-pin="teams" style="background:rgba(212,175,55,0.06);border-left:3px solid #d4af37;">
                     <span>📊</span>
@@ -948,6 +952,26 @@
                     <div id="cmdAdminStatus" style="margin-top:10px;font-size:13px;font-weight:700;"></div>
                 </div>
                 <div id="commandsList"><div class="empty-state" style="padding:18px;">Cargando comandos…</div></div>
+            </section>
+
+            <!-- ============================================
+                 SECCIÓN: UI NUEVO POR EQUIPO (feature flag)
+                 Seleccionar qué equipos ven el chat/UI nuevo. El resto ve el viejo.
+                 ============================================ -->
+            <section id="uiTeamsSection" class="section">
+                <div class="panel-header">
+                    <h2>🎚️ UI nuevo por equipo</h2>
+                    <button class="refresh-btn" onclick="loadUiTeams()" title="Recargar">🔄</button>
+                </div>
+                <p style="color:#aaa;font-size:12.5px;line-height:1.5;max-width:620px;margin-bottom:14px;">Elegí qué <strong style="color:#9b30ff;">equipos</strong> ven el <strong>chat / UI nuevo</strong>. Los que no estén tildados ven el <strong>UI viejo</strong>. Así lo vas habilitando de a uno para no fallar. <em>(El equipo se detecta por el inicio del nombre de usuario, ej: "ato" → atojoaquin, atomartin…)</em></p>
+                <div id="uiTeamsList" style="max-width:620px;"><div class="empty-state" style="padding:18px;">Cargando equipos…</div></div>
+                <div style="margin-top:14px;max-width:620px;">
+                    <label class="cbu-field">Agregar prefijos a mano (separados por coma, opcional)
+                        <input id="uiTeamsExtra" type="text" placeholder="ej: tiger, lalo">
+                    </label>
+                    <button class="btn-primary" onclick="saveUiTeams()">💾 Guardar</button>
+                    <div id="uiTeamsStatus" style="margin-top:10px;font-size:13px;font-weight:700;"></div>
+                </div>
             </section>
             <style>
                 .adminchat-wrap { display:flex; gap:14px; height:calc(100vh - 180px); min-height:420px; }

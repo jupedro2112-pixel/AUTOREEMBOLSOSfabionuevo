@@ -7096,16 +7096,16 @@
     </style>
     <script>
     (function () {
-        // Equipos (prefijo del username) que ven el UI NUEVO. Sumá acá para ir
-        // habilitando de a uno. Ej: ['ato'] → solo el equipo "ato".
-        var UI_V2_TEAMS = ['ato'];
-        function decide() {
-            var u = '';
-            try { u = (window.VIP && VIP.state && VIP.state.currentUser && VIP.state.currentUser.username) || ''; } catch (_) {}
-            if (!u) return null; // todavía no logueado
-            u = String(u).toLowerCase();
-            for (var i = 0; i < UI_V2_TEAMS.length; i++) {
-                if (u.indexOf(String(UI_V2_TEAMS[i]).toLowerCase()) === 0) return true;
+        // La whitelist de equipos se configura desde el ADMIN (config 'uiV2Teams').
+        // El cliente la trae con GET /api/config/ui-v2-teams. Default ['ato'].
+        function _u() { try { return (window.VIP && VIP.state && VIP.state.currentUser && VIP.state.currentUser.username) || ''; } catch (_) { return ''; } }
+        function _tok() { try { return (window.VIP && VIP.state && VIP.state.currentToken) || localStorage.getItem('userToken'); } catch (_) { return ''; } }
+        function _api() { try { return (window.VIP && VIP.config && VIP.config.API_URL) || ''; } catch (_) { return ''; } }
+        function matches(u, teams) {
+            u = String(u || '').toLowerCase();
+            for (var i = 0; i < teams.length; i++) {
+                var p = String(teams[i] || '').toLowerCase().trim();
+                if (p && u.indexOf(p) === 0) return true;
             }
             return false;
         }
@@ -7114,12 +7114,20 @@
             var pt = document.getElementById('premiumTheme'); if (pt) pt.media = 'all';
             try { if (window.__menuRebuildV2) window.__menuRebuildV2(); } catch (_) {}
         }
+        function applyWith(u) {
+            var t = _tok();
+            var done = function (teams) { if (matches(u, teams)) enableV2(); };
+            if (!t) { done(['ato']); return; }
+            fetch(_api() + '/api/config/ui-v2-teams', { headers: { 'Authorization': 'Bearer ' + t } })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (d) { done(d && Array.isArray(d.teams) ? d.teams : ['ato']); })
+                .catch(function () { done(['ato']); });
+        }
         var tries = 0;
         (function loop() {
-            var v = decide();
-            if (v === true) { enableV2(); return; }
-            if (v === false) { return; } // equipo no habilitado → UI viejo
-            if (tries++ < 40) setTimeout(loop, 700); // aún sin login, reintentar
+            var u = _u();
+            if (u) { applyWith(u); return; }  // logueado → traer whitelist y decidir
+            if (tries++ < 40) setTimeout(loop, 700);
         })();
     })();
     </script>
