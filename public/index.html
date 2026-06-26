@@ -2627,6 +2627,8 @@
                 🎁 <strong>Cargando desde acá tenés un 5% FIJO</strong> en todas tus cargas <strong>hasta agosto</strong>.<br>
                 📲 Estamos mudando todo de WhatsApp a esta página — <strong>instalá la aplicación</strong>.
             </div>
+            <div id="chatBonusInfo" class="scp-info-banner" style="display:none;"></div>
+            <div id="chatCbuInfo" class="scp-info-banner" style="display:none;"></div>
             <div id="chatMessages" class="scp-messages"></div>
             <div id="typingIndicator" class="scp-typing" style="display:none;"></div>
             <div id="sendingIndicator" class="scp-sending" style="display:none;">📎 Enviando archivo…</div>
@@ -2671,6 +2673,14 @@
                 color: #f0e6c8; font-size: 12.5px; line-height: 1.5; text-align: center;
             }
             .support-chat-inline .scp-welcome strong { color: #ffd700; }
+            .support-chat-inline .scp-info-banner {
+                flex-shrink: 0; margin: 6px 12px 0; padding: 9px 12px; border-radius: 10px;
+                font-size: 12.5px; line-height: 1.5; color: #eaeef5;
+            }
+            #chatBonusInfo { background: linear-gradient(135deg, rgba(102,255,102,0.12), rgba(212,175,55,0.08)); border: 1px solid rgba(102,255,102,0.4); color: #d6ffd6; }
+            #chatCbuInfo { background: rgba(0,200,150,0.10); border: 1px solid rgba(0,200,150,0.4); }
+            #chatCbuInfo strong { color: #00e0a0; }
+            #chatCbuInfo .cbu-copy { background: rgba(0,200,150,0.18); border: 1px solid rgba(0,200,150,0.5); color: #00e0a0; border-radius: 6px; padding: 1px 7px; font-size: 12px; cursor: pointer; margin-left: 4px; }
             .support-chat-inline .scp-typing { padding: 0 14px 4px; color: #b9a9d6; font-size: 11.5px; font-style: italic; }
             .support-chat-inline .scp-sending { padding: 0 14px 4px; color: #ffd700; font-size: 11.5px; }
             .support-chat-inline .scp-input-row {
@@ -3122,32 +3132,67 @@
 
         <!-- Reseñas en MENÚ DESLIZANTE: por defecto colapsado para limpiar el
              home. Al tocar se expanden el mini-resumen + form + feed. -->
-        <button type="button" id="reviewsDrawerToggle" class="reviews-drawer-toggle" onclick="toggleReviewsDrawer()">
-            <span>⭐ Opiniones — leé las de la gente y dejá la tuya</span>
-            <span class="reviews-drawer-arrow">▾</span>
+        <!-- Opiniones en el HOME: solo el promedio; tocar maximiza los comentarios. -->
+        <button type="button" id="reviewsDrawerToggle" class="reviews-drawer-toggle" onclick="window.openReviewsMax&&openReviewsMax()">
+            <span id="reviewsSummaryText">⭐ Opiniones de la gente — tocá para ver los comentarios</span>
+            <span>›</span>
         </button>
         <style>
             .reviews-drawer-toggle {
                 order: 0.9;
                 display: flex; align-items: center; justify-content: space-between; gap: 8px;
-                width: calc(100% - 24px); max-width: 560px; margin: 8px auto 0;
+                width: calc(100% - 24px); max-width: 560px; margin: 8px auto;
                 background: rgba(255,215,0,0.06); border: 1px solid rgba(255,215,0,0.30);
-                color: #ffd700; font-weight: 800; font-size: 12.5px; padding: 10px 14px;
+                color: #ffd700; font-weight: 800; font-size: 12.5px; padding: 11px 14px;
                 border-radius: 10px; cursor: pointer; text-align: left;
             }
-            .reviews-drawer-arrow { transition: transform .2s ease; flex-shrink: 0; }
-            #chatScreen.reviews-open .reviews-drawer-arrow { transform: rotate(180deg); }
-            /* Colapsado por defecto: ocultar mini + form + feed. !important para
-               ganarle a los estilos inline que setea reviews.js al cargar. */
-            #chatScreen:not(.reviews-open) #reviewMiniSummary,
-            #chatScreen:not(.reviews-open) #reviewFormCard,
-            #chatScreen:not(.reviews-open) #reviewsFeedCard { display: none !important; }
+            #reviewsSummaryText strong { color: #fff; }
+            /* En el home no mostramos el mini-resumen viejo (lo reemplaza el toggle). */
+            #chatScreen #reviewMiniSummary { display: none !important; }
+            /* Feed oculto salvo MAXIMIZADO (pantalla completa). */
+            #reviewsFeedCard:not(.reviews-max) { display: none !important; }
+            #reviewsFeedCard.reviews-max {
+                position: fixed !important; inset: 0 !important; z-index: 27000 !important;
+                width: 100% !important; max-width: none !important; height: 100dvh !important;
+                margin: 0 !important; border-radius: 0 !important; padding: 16px 14px 28px !important;
+                overflow-y: auto !important; background: #0c0c12 !important;
+            }
         </style>
         <script>
-            window.toggleReviewsDrawer = function () {
-                var s = document.getElementById('chatScreen');
-                if (s) s.classList.toggle('reviews-open');
+            window.openReviewsMax = function () {
+                var card = document.getElementById('reviewsFeedCard');
+                if (!card) return;
+                card.classList.add('reviews-max');
+                if (!document.getElementById('reviewsMaxClose')) {
+                    var b = document.createElement('button');
+                    b.id = 'reviewsMaxClose'; b.type = 'button'; b.textContent = '✕ Cerrar';
+                    b.onclick = function () { card.classList.remove('reviews-max'); };
+                    b.style.cssText = 'position:sticky;top:0;display:block;margin-left:auto;z-index:3;background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.3);color:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:800;margin-bottom:8px;';
+                    card.insertBefore(b, card.firstChild);
+                }
             };
+            (function () {
+                function updateReviewsSummary() {
+                    try {
+                        var token = (window.VIP && VIP.state && VIP.state.currentToken) || localStorage.getItem('userToken');
+                        if (!token) return;
+                        var api = (window.VIP && VIP.config && VIP.config.API_URL) || '';
+                        fetch(api + '/api/reviews/feed?limit=60', { headers: { 'Authorization': 'Bearer ' + token } })
+                            .then(function (r) { return r.ok ? r.json() : null; })
+                            .then(function (d) {
+                                if (!d) return;
+                                var list = d.reviews || d.items || [];
+                                var rated = list.filter(function (x) { return x && x.rating; });
+                                var n = rated.length;
+                                if (!n) return;
+                                var avg = rated.reduce(function (s, x) { return s + (x.rating || 0); }, 0) / n;
+                                var el = document.getElementById('reviewsSummaryText');
+                                if (el) el.innerHTML = '⭐ <strong>' + avg.toFixed(1) + '</strong> · ' + n + ' opiniones — tocá para ver los comentarios';
+                            }).catch(function () {});
+                    } catch (_) {}
+                }
+                document.addEventListener('DOMContentLoaded', function () { setTimeout(updateReviewsSummary, 1600); });
+            })();
         </script>
 
         <!-- Refunds-only: Resumen chico de opiniones — aparece solo después
@@ -6609,6 +6654,14 @@
         #chatScreen .promo-banner,
         #chatScreen #topRefreshBanner,
         #chatScreen #complaintsBookBtn { display: none !important; }
+
+        /* Colores distintos por tipo de reembolso (diferenciados). */
+        #chatScreen .header-center .refund-btn.daily   { background: linear-gradient(180deg,#2a2410,#171206) !important; border-color:#f0c14b !important; }
+        #chatScreen .header-center .refund-btn.daily   .refund-amount { color:#f5d36b !important; }
+        #chatScreen .header-center .refund-btn.weekly  { background: linear-gradient(180deg,#0e1f29,#08131a) !important; border-color:#34b4e0 !important; }
+        #chatScreen .header-center .refund-btn.weekly  .refund-amount { color:#5cc8f0 !important; }
+        #chatScreen .header-center .refund-btn.monthly { background: linear-gradient(180deg,#1e1430,#120a1f) !important; border-color:#a06bff !important; }
+        #chatScreen .header-center .refund-btn.monthly .refund-amount { color:#bd93ff !important; }
     </style>
 
     <!-- ============================================================
@@ -6617,6 +6670,17 @@
          comunidad, etc.) se mueve acá por JS (reparenting).
          ============================================================ -->
     <button id="menuHamburger" type="button" onclick="window.toggleMenuDrawer && window.toggleMenuDrawer()" aria-label="Abrir menú">☰ MENÚ</button>
+    <button id="topRouletteBtn" type="button" onclick="window.VIP&&VIP.roulette&&VIP.roulette.open&&VIP.roulette.open()" aria-label="Ruleta diaria">🎰 Ruleta · bonos 10/20/30%</button>
+    <style>
+        #topRouletteBtn {
+            position: fixed; top: max(env(safe-area-inset-top), 10px); left: 50%; transform: translateX(-50%);
+            z-index: 9999; background: linear-gradient(135deg,#7c00cc,#b400ff); color: #fff;
+            border: 1px solid rgba(255,215,0,0.55); border-radius: 999px; padding: 7px 13px;
+            font-weight: 900; font-size: 11.5px; letter-spacing: 0.3px; cursor: pointer;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.5); white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
+        }
+        @media (max-width: 380px) { #topRouletteBtn { font-size: 10.5px; padding: 6px 10px; } }
+    </style>
     <div id="menuDrawerOverlay" onclick="if(event.target===this)window.toggleMenuDrawer&&window.toggleMenuDrawer()"></div>
     <aside id="menuDrawer" aria-hidden="true">
         <div class="menu-drawer-head">
@@ -6756,12 +6820,13 @@
             // Reparentar las tarjetas del home al menú (mantienen su id + JS).
             // OJO: userCommunityBox (telegram/canal) NO se mueve — va en el
             // home, arriba del chat (pedido del dueño).
+            // Reseñas: el resumen/promedio (reviewMiniSummary) y el toggle quedan
+            // en el HOME; el feed se ve MAXIMIZADO. El formulario va al menú.
             const moveIds = [
                 'userLineVigenteBox', 'userBalanceCard',
                 'giveawayCard', 'welcomeBonusCard', 'redeemCodeHomeCard',
                 'telegramQuickJoinBtn', 'rouletteHomeCard', 'rouletteRecentWinnersCard',
-                'backupPhoneCard', 'reviewsDrawerToggle', 'reviewMiniSummary',
-                'reviewFormCard', 'reviewsFeedCard', 'quinielaBanner', 'notifCheckCard'
+                'backupPhoneCard', 'reviewFormCard', 'quinielaBanner', 'notifCheckCard'
             ];
             const sect = document.createElement('div');
             sect.innerHTML = '<div class="menu-section-title">Tu cuenta</div>';
@@ -6871,6 +6936,54 @@
                     if (m) m.style.display = 'flex';
                 } catch (_) {}
             }, 900);
+        });
+    })();
+    </script>
+
+    <!-- Auto-info en el chat: CBU vigente + bono vigente (se muestran solos al entrar) -->
+    <script>
+    (function () {
+        function tok() { return (window.VIP && VIP.state && VIP.state.currentToken) || localStorage.getItem('userToken'); }
+        function api() { return (window.VIP && VIP.config && VIP.config.API_URL) || ''; }
+        function esc(s) { const d = document.createElement('div'); d.textContent = String(s == null ? '' : s); return d.innerHTML; }
+        window.copyChatCbu = function () {
+            try { navigator.clipboard.writeText(window._chatCbuNumber || ''); if (window.VIP && VIP.ui && VIP.ui.showToast) VIP.ui.showToast('✅ CBU copiado'); } catch (_) {}
+        };
+        async function loadChatInfo() {
+            const token = tok(); if (!token) return;
+            // CBU vigente
+            try {
+                const r = await fetch(api() + '/api/config/cbu', { headers: { 'Authorization': 'Bearer ' + token } });
+                if (r.ok) {
+                    const c = await r.json(); const box = document.getElementById('chatCbuInfo');
+                    if (box && (c.number || c.alias)) {
+                        window._chatCbuNumber = c.number || '';
+                        box.innerHTML =
+                            '<div style="font-weight:800;color:#00e0a0;margin-bottom:3px;">💳 Datos para cargar</div>'
+                            + (c.number ? '<div><strong>CBU/CVU:</strong> ' + esc(c.number) + ' <button class="cbu-copy" onclick="window.copyChatCbu&&copyChatCbu()">📋 copiar</button></div>' : '')
+                            + (c.alias ? '<div><strong>Alias:</strong> ' + esc(c.alias) + '</div>' : '')
+                            + (c.titular ? '<div><strong>Titular:</strong> ' + esc(c.titular) + '</div>' : '')
+                            + (c.bank ? '<div><strong>Banco:</strong> ' + esc(c.bank) + '</div>' : '');
+                        box.style.display = 'block';
+                    }
+                }
+            } catch (_) {}
+            // Bono vigente (ruleta)
+            try {
+                const r = await fetch(api() + '/api/roulette/status', { headers: { 'Authorization': 'Bearer ' + token } });
+                if (r.ok) {
+                    const d = await r.json(); const b = d && d.activeBonus; const box = document.getElementById('chatBonusInfo');
+                    if (box && b && b.pct) {
+                        const mins = Math.max(0, Math.round((b.remainingMs || 0) / 60000));
+                        box.innerHTML = '🎁 <strong>Tenés un bono vigente del ' + b.pct + '%</strong> — cargá ahora y avisanos por el chat para aplicártelo.' + (mins > 0 ? (' Te quedan ' + mins + ' min.') : '');
+                        box.style.display = 'block';
+                    } else if (box) { box.style.display = 'none'; }
+                }
+            } catch (_) {}
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+            let tries = 0;
+            (function t() { if (tok()) { loadChatInfo(); } else if (tries++ < 12) { setTimeout(t, 1000); } })();
         });
     })();
     </script>
