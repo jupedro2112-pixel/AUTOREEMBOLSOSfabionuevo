@@ -1365,8 +1365,9 @@
             display: flex;
             gap: 8px;
             align-items: center;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
         }
+        .backup-phone-card-input { min-width: 0; }
         .backup-phone-card-input {
             flex: 1;
             background: rgba(0,0,0,0.45);
@@ -1387,11 +1388,15 @@
             color: #fff;
             border: none;
             border-radius: 8px;
-            padding: 9px 16px;
-            font-weight: 800;
-            font-size: 13px;
+            width: 38px;
+            height: 38px;
+            padding: 0;
+            font-weight: 900;
+            font-size: 18px;
+            line-height: 1;
             cursor: pointer;
             white-space: nowrap;
+            flex-shrink: 0;
         }
         .backup-phone-card-save:disabled {
             opacity: 0.6;
@@ -2614,7 +2619,7 @@
                     <span class="scp-dot"></span>
                     <div>
                         <div class="scp-title-main">💬 Chat de soporte</div>
-                        <div class="scp-title-sub">Escribinos para cargar, retirar o cualquier consulta</div>
+                        <div class="scp-title-sub">Escribinos para cargar, retirar o cualquier consulta · v2</div>
                     </div>
                 </div>
             </div>
@@ -3295,9 +3300,9 @@
            modificarlo desde el mismo botón. Importante pero NO obligatorio. -->
       <div class="backup-phone-card" id="backupPhoneCard">
           <div class="backup-phone-card-row">
-              <span class="backup-phone-card-label">📞 Tu línea (opcional):</span>
-              <input type="tel" id="backupPhoneCardInput" class="backup-phone-card-input" inputmode="tel" maxlength="20" placeholder="Tu número por si falla la página" autocomplete="tel" name="backup-phone" autocapitalize="off" autocorrect="off" spellcheck="false">
-              <button type="button" id="backupPhoneCardSave" class="backup-phone-card-save">Guardar</button>
+              <span class="backup-phone-card-label">📞 Tu línea:</span>
+              <input type="tel" id="backupPhoneCardInput" class="backup-phone-card-input" inputmode="tel" maxlength="20" placeholder="Tu nº por si falla la página" autocomplete="tel" name="backup-phone" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <button type="button" id="backupPhoneCardSave" class="backup-phone-card-save" title="Guardar" aria-label="Guardar">✓</button>
           </div>
           <div id="backupPhoneCardStatus" class="backup-phone-card-status" hidden></div>
       </div>
@@ -6573,12 +6578,12 @@
            REEMBOLSOS (diario/semanal/mensual) · teléfono opcional (1 línea) ·
            chat · ruleta · reseñas (resto debajo).
            ============================================================ */
-        #chatScreen .user-line-vigente { order: -14 !important; }
-        #chatScreen .refunds-welcome   { order: -13 !important; }
-        #chatScreen .header            { order: -12 !important; margin-top: 0 !important; }
-        #chatScreen .backup-phone-card { order: -11 !important; }
-        #chatScreen .support-chat-inline { order: -6 !important; }
-        #chatScreen #rouletteHomeCard  { order: -5 !important; }
+        #chatScreen .user-line-vigente   { order: -14 !important; }
+        #chatScreen .support-chat-inline { order: -13 !important; }
+        #chatScreen .refunds-welcome     { order: -12 !important; }
+        #chatScreen .header              { order: -11 !important; margin-top: 0 !important; }
+        #chatScreen .backup-phone-card   { order: -10 !important; }
+        #chatScreen #rouletteHomeCard    { order: -5 !important; }
         #chatScreen .reviews-drawer-toggle { order: -4 !important; }
     </style>
 
