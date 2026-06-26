@@ -1338,36 +1338,29 @@
         .backup-phone-card {
             width: 100%;
             max-width: 560px;
-            margin: 14px auto 30px;
-            padding: 14px;
+            margin: 8px auto;
+            padding: 8px 12px;
             background: linear-gradient(135deg, rgba(31,140,255,0.12), rgba(13,71,161,0.06));
-            border: 1.5px solid rgba(31,140,255,0.45);
-            border-radius: 14px;
+            border: 1px solid rgba(31,140,255,0.45);
+            border-radius: 10px;
             box-sizing: border-box;
             color: #fff;
-            /* Teléfono opcional del cliente: ARRIBA DE TODO (failsafe). El
-               dueño lo quiere primero para que lo completen por si la página
-               falla y hay que contactarlos por otro medio. */
+            /* Teléfono opcional del cliente (failsafe). El orden real lo fija
+               el override premium al final del archivo. */
             order: -5;
         }
-        .backup-phone-card-title {
-            color: #1f8cff;
-            font-weight: 900;
-            font-size: 14px;
-            letter-spacing: 0.5px;
-            margin-bottom: 6px;
+        .backup-phone-card-label {
+            color: #6fb6ff;
+            font-weight: 800;
+            font-size: 12.5px;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
-        .backup-phone-card-sub {
-            color: #ddd;
-            font-size: 12px;
-            line-height: 1.45;
-            margin-bottom: 10px;
-        }
-        .backup-phone-card-sub strong { color: #ffd700; }
         .backup-phone-card-row {
             display: flex;
             gap: 8px;
             align-items: center;
+            flex-wrap: wrap;
         }
         .backup-phone-card-input {
             flex: 1;
@@ -3297,10 +3290,9 @@
            aparece para todos los users — los que ya guardaron pueden
            modificarlo desde el mismo botón. Importante pero NO obligatorio. -->
       <div class="backup-phone-card" id="backupPhoneCard">
-          <div class="backup-phone-card-title">📞 Tu línea (opcional)</div>
-          <div class="backup-phone-card-sub">Dejanos tu número por si <strong>tenemos un problema con la página</strong> y queremos avisarte directo. Importante pero no obligatorio — vos decidís.</div>
           <div class="backup-phone-card-row">
-              <input type="tel" id="backupPhoneCardInput" class="backup-phone-card-input" inputmode="tel" maxlength="20" placeholder="Ej: 1133224455" autocomplete="tel" name="backup-phone" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <span class="backup-phone-card-label">📞 Tu línea (opcional):</span>
+              <input type="tel" id="backupPhoneCardInput" class="backup-phone-card-input" inputmode="tel" maxlength="20" placeholder="Tu número por si falla la página" autocomplete="tel" name="backup-phone" autocapitalize="off" autocorrect="off" spellcheck="false">
               <button type="button" id="backupPhoneCardSave" class="backup-phone-card-save">Guardar</button>
           </div>
           <div id="backupPhoneCardStatus" class="backup-phone-card-status" hidden></div>
@@ -6573,13 +6565,14 @@
            ORDEN DEL HOME — prioridad arriba (visible al entrar).
            Override final (gana a las reglas base y de media-query).
            Quita el anclaje al fondo (margin-top:auto) del header.
-           Top → abajo: teléfono · número principal · bienvenida ·
-           reembolsos · chat · ruleta · reseñas (resto debajo).
+           Top → abajo: REEMBOLSOS (diario/semanal/mensual) arriba de todo ·
+           teléfono opcional (1 línea) · número principal · chat · ruleta ·
+           reseñas (resto debajo).
            ============================================================ */
-        #chatScreen .backup-phone-card { order: -10 !important; }
+        #chatScreen .refunds-welcome   { order: -13 !important; }
+        #chatScreen .header            { order: -12 !important; margin-top: 0 !important; }
+        #chatScreen .backup-phone-card { order: -11 !important; }
         #chatScreen .user-line-vigente { order: -9 !important; }
-        #chatScreen .refunds-welcome   { order: -8 !important; }
-        #chatScreen .header            { order: -7 !important; margin-top: 0 !important; }
         #chatScreen .support-chat-inline { order: -6 !important; }
         #chatScreen #rouletteHomeCard  { order: -5 !important; }
         #chatScreen .reviews-drawer-toggle { order: -4 !important; }
