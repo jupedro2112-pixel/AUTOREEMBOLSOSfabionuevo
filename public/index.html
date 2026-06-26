@@ -2677,13 +2677,6 @@
                 height: 300px; overflow-y: auto; -webkit-overflow-scrolling: touch;
                 padding: 12px; display: flex; flex-direction: column; gap: 2px;
             }
-            .support-chat-inline .scp-welcome {
-                flex-shrink: 0; margin: 10px 12px 2px; padding: 10px 12px;
-                background: linear-gradient(135deg, rgba(212,175,55,0.16), rgba(37,211,102,0.07));
-                border: 1px solid rgba(212,175,55,0.40); border-radius: 10px;
-                color: #f0e6c8; font-size: 12.5px; line-height: 1.5; text-align: center;
-            }
-            .support-chat-inline .scp-welcome strong { color: #ffd700; }
             .support-chat-inline #chatTelegramBtn {
                 flex-shrink: 0; align-self: center; margin: 4px auto 2px; padding: 6px 14px;
                 background: linear-gradient(135deg, #229ED9, #0088cc); color: #fff; text-decoration: none;
@@ -6966,8 +6959,6 @@
     <script>
     (function () {
         function closeDrawer() { try { const d=document.getElementById('menuDrawer'),o=document.getElementById('menuDrawerOverlay'); if(d)d.classList.remove('open'); if(o)o.classList.remove('open'); } catch(_){} }
-        window.openServiceInfo = function(){ closeDrawer(); const m=document.getElementById('serviceInfoModal'); if(m)m.style.display='flex'; };
-        window.closeServiceInfo = function(){ const m=document.getElementById('serviceInfoModal'); if(m)m.style.display='none'; };
         window.openLevelsInfo = function(){ closeDrawer(); const m=document.getElementById('levelsInfoModal'); if(m)m.style.display='flex'; };
         window.closeLevelsInfo = function(){ const m=document.getElementById('levelsInfoModal'); if(m)m.style.display='none'; };
     })();
