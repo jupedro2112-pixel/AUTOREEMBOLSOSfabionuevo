@@ -2628,7 +2628,6 @@
                 📲 Estamos mudando todo de WhatsApp a esta página — <strong>instalá la aplicación</strong>.
             </div>
             <div id="chatBonusInfo" class="scp-info-banner" style="display:none;"></div>
-            <div id="chatCbuInfo" class="scp-info-banner" style="display:none;"></div>
             <div id="chatMessages" class="scp-messages"></div>
             <div id="typingIndicator" class="scp-typing" style="display:none;"></div>
             <div id="sendingIndicator" class="scp-sending" style="display:none;">📎 Enviando archivo…</div>
@@ -3162,6 +3161,7 @@
             window.openReviewsMax = function () {
                 var card = document.getElementById('reviewsFeedCard');
                 if (!card) return;
+                try { var dd=document.getElementById('menuDrawer'),oo=document.getElementById('menuDrawerOverlay'); if(dd)dd.classList.remove('open'); if(oo)oo.classList.remove('open'); } catch(_){}
                 card.classList.add('reviews-max');
                 if (!document.getElementById('reviewsMaxClose')) {
                     var b = document.createElement('button');
@@ -6638,12 +6638,13 @@
            al menú deslizante por JS (menuDrawer). */
         #chatScreen .refunds-welcome     { order: -20 !important; }
         #chatScreen .header              { order: -19 !important; margin-top: 0 !important; }
-        /* Chat grande PERO acotado para que el input NUNCA quede cortado en
-           ningún teléfono (Android/iPhone). Usamos dvh (viewport real). */
-        #chatScreen .support-chat-inline { order: -17 !important; display: flex !important; overflow: visible !important; margin-bottom: 8px !important; }
-        #chatScreen .support-chat-inline .scp-messages { height: 38dvh !important; min-height: 200px !important; max-height: 46vh !important; }
-        /* El input SIEMPRE visible (nunca recortado). */
-        #chatScreen .support-chat-inline .scp-input-row { position: relative !important; z-index: 1 !important; }
+        /* Chat MAXIMIZADO: llena todo el viewport bajo los reembolsos, con el
+           input SIEMPRE visible (los mensajes scrollean adentro). Clave:
+           min-height:0 en los items flex para que no desborden ni recorten. */
+        #chatScreen.chat-screen:not(.hidden) { height: 100dvh !important; overflow: hidden !important; }
+        #chatScreen .support-chat-inline { order: -17 !important; display: flex !important; flex: 1 1 auto !important; min-height: 0 !important; overflow: hidden !important; margin: 8px auto !important; }
+        #chatScreen .support-chat-inline .scp-messages { flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; max-height: none !important; }
+        #chatScreen .support-chat-inline .scp-input-row { flex-shrink: 0 !important; }
         /* Sacar "Total devuelto a jugadores" (la plata regalada). */
         #chatScreen #giveawayTotalLine { display: none !important; }
         /* Home limpio: ocultar banners sueltos para que el chat sea lo único bajo los reembolsos. */
@@ -6824,7 +6825,8 @@
                 'userLineVigenteBox', 'userCommunityBox', 'userBalanceCard',
                 'giveawayCard', 'welcomeBonusCard', 'redeemCodeHomeCard',
                 'telegramQuickJoinBtn', 'rouletteHomeCard', 'rouletteRecentWinnersCard',
-                'backupPhoneCard', 'reviewFormCard', 'quinielaBanner', 'notifCheckCard'
+                'backupPhoneCard', 'reviewFormCard', 'reviewsDrawerToggle',
+                'reviewMiniSummary', 'quinielaBanner', 'notifCheckCard'
             ];
             const sect = document.createElement('div');
             sect.innerHTML = '<div class="menu-section-title">Tu cuenta</div>';
