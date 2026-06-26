@@ -6532,7 +6532,9 @@
          un look exclusivo sin reescribir cada regla. Solo color / borde /
          sombra / tipografía: NO toca el layout (orders, flex, tamaños).
          ============================================================ -->
-    <style id="premiumTheme">
+    <!-- UI NUEVO gateado por equipo: este bloque arranca APAGADO (media="not all").
+         Solo se activa para los equipos en la whitelist (ver script feature-flag). -->
+    <style id="premiumTheme" media="not all">
         :root {
             --pr-bg-1: #0c0c10;
             --pr-bg-2: #14141b;
@@ -6850,6 +6852,9 @@
         }
 
         function buildMenu() {
+            // Solo construir/reparentar en el UI nuevo (v2). En el viejo NO se
+            // toca el DOM (si no, moveríamos tarjetas a un menú oculto).
+            if (!document.documentElement.classList.contains('ui-v2')) return;
             if (_menuBuilt) return;
             const body = document.getElementById('menuDrawerBody');
             if (!body) return;
@@ -6905,7 +6910,11 @@
             _menuBuilt = true;
         }
 
+        // Expuesto para que el feature-flag dispare el armado cuando habilita v2.
+        window.__menuRebuildV2 = function () { try { buildMenu(); refreshMenuLevel(); } catch (_) {} };
+
         // Construir apenas el DOM esté listo (los elementos del home son estáticos).
+        // buildMenu se auto-gatea: si no es v2, no hace nada.
         document.addEventListener('DOMContentLoaded', function () {
             setTimeout(function () { try { buildMenu(); refreshMenuLevel(); } catch (_) {} }, 600);
         });
@@ -7057,6 +7066,54 @@
             (function t() { if (tok()) { loadChatInfo(); } else if (tries++ < 12) { setTimeout(t, 1000); } })();
             wireChatTelegram();
         });
+    })();
+    </script>
+
+    <!-- ============================================================
+         FEATURE FLAG por EQUIPO — rollout gradual del UI nuevo.
+         Por DEFECTO todos ven el UI VIEJO (fail-safe). Solo los equipos
+         cuyo username empieza con un prefijo de la whitelist ven el nuevo.
+         Para sumar equipos: agregá su prefijo a UI_V2_TEAMS.
+         ============================================================ -->
+    <style>
+        /* Mientras NO sea UI nuevo: ocultar los elementos nuevos (chat inline,
+           menú, ruleta arriba, cartel promo, opiniones, cartel bienvenida). */
+        html:not(.ui-v2) #menuHamburger,
+        html:not(.ui-v2) #topRouletteBtn,
+        html:not(.ui-v2) #supportChatPanel,
+        html:not(.ui-v2) .home-promo-banner,
+        html:not(.ui-v2) #reviewsDrawerToggle,
+        html:not(.ui-v2) #menuDrawer,
+        html:not(.ui-v2) #menuDrawerOverlay,
+        html:not(.ui-v2) #welcomeUpdateModal { display: none !important; }
+    </style>
+    <script>
+    (function () {
+        // Equipos (prefijo del username) que ven el UI NUEVO. Sumá acá para ir
+        // habilitando de a uno. Ej: ['ato'] → solo el equipo "ato".
+        var UI_V2_TEAMS = ['ato'];
+        function decide() {
+            var u = '';
+            try { u = (window.VIP && VIP.state && VIP.state.currentUser && VIP.state.currentUser.username) || ''; } catch (_) {}
+            if (!u) return null; // todavía no logueado
+            u = String(u).toLowerCase();
+            for (var i = 0; i < UI_V2_TEAMS.length; i++) {
+                if (u.indexOf(String(UI_V2_TEAMS[i]).toLowerCase()) === 0) return true;
+            }
+            return false;
+        }
+        function enableV2() {
+            document.documentElement.classList.add('ui-v2');
+            var pt = document.getElementById('premiumTheme'); if (pt) pt.media = 'all';
+            try { if (window.__menuRebuildV2) window.__menuRebuildV2(); } catch (_) {}
+        }
+        var tries = 0;
+        (function loop() {
+            var v = decide();
+            if (v === true) { enableV2(); return; }
+            if (v === false) { return; } // equipo no habilitado → UI viejo
+            if (tries++ < 40) setTimeout(loop, 700); // aún sin login, reintentar
+        })();
     })();
     </script>
 
