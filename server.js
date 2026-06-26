@@ -4891,6 +4891,45 @@ app.get('/api/admin/user-bonus/:userId', authMiddleware, adminMiddleware, async 
   }
 });
 
+// GET /api/admin/chat-delays — chats DEMORADOS: el último mensaje es del
+// usuario (sin responder) y lleva esperando más del umbral (default 100s).
+app.get('/api/admin/chat-delays', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const thresholdSec = Math.max(10, parseInt(req.query.seconds, 10) || 100);
+    const now = Date.now();
+    const messages = await Message.find().sort({ timestamp: -1 }).limit(800).lean();
+    const users = await User.find({}, { id: 1, username: 1, _id: 0 }).lean();
+    const lastByUser = {};
+    for (const m of messages) {
+      let uid = null;
+      if (m.senderRole === 'user') uid = m.senderId;
+      else if (m.receiverRole === 'user') uid = m.receiverId;
+      if (!uid || lastByUser[uid]) continue; // primero encontrado = el más reciente
+      lastByUser[uid] = m;
+    }
+    const delays = [];
+    for (const uid of Object.keys(lastByUser)) {
+      const last = lastByUser[uid];
+      if (last.senderRole !== 'user') continue; // ya respondido por admin/sistema
+      const waitMs = now - new Date(last.timestamp).getTime();
+      if (waitMs < thresholdSec * 1000) continue;
+      const u = users.find(x => x.id === uid);
+      delays.push({
+        userId: uid,
+        username: u ? u.username : (last.senderUsername || 'Desconocido'),
+        lastMessage: last.content ? String(last.content).slice(0, 90) : '',
+        waitSeconds: Math.round(waitMs / 1000),
+        since: last.timestamp
+      });
+    }
+    delays.sort((a, b) => b.waitSeconds - a.waitSeconds);
+    res.json({ success: true, thresholdSec, count: delays.length, delays });
+  } catch (e) {
+    logger.error(`chat-delays: ${e.message}`);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
 app.post('/api/messages/send', authMiddleware, async (req, res) => {
   try {
     const { content, type = 'text', receiverId } = req.body;

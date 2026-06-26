@@ -465,6 +465,7 @@ function showSection(sectionKey) {
         cbu: 'cbuSection',
         commands: 'commandsSection',
         uiTeams: 'uiTeamsSection',
+        demoras: 'demorasSection',
         quiniela: 'quinielaSection',
         campaigns: 'campaignsSection',
         teams: 'teamsSection',
@@ -523,6 +524,8 @@ function showSection(sectionKey) {
         loadCommandsAdmin();
     } else if (sectionKey === 'uiTeams') {
         loadUiTeams();
+    } else if (sectionKey === 'demoras') {
+        loadDemoras();
     } else if (sectionKey === 'recontact') {
         loadRecontactSection();
     } else if (sectionKey === 'recontactConversions') {
@@ -871,6 +874,13 @@ function startChatBadgePoll() {
             if (total > 0) { badge.textContent = total > 99 ? '99+' : String(total); badge.style.display = 'inline-block'; }
             else badge.style.display = 'none';
         } catch (_) { /* ignore */ }
+        // Badge global de Demoras (salvo que estemos en esa sección, que ya lo refresca).
+        try {
+            if (!_demorasActive()) {
+                const rd = await authFetch('/api/admin/chat-delays');
+                if (rd.ok) { const dd = await rd.json(); updateDemorasBadge((dd && dd.count) || 0); }
+            }
+        } catch (_) { /* ignore */ }
     };
     tick();
     _adminChat.badgeTimer = setInterval(tick, 20000);
@@ -1013,6 +1023,77 @@ function insertAdminCmd(name) {
     if (input) { input.value = name + ' '; input.focus(); }
     const m = document.getElementById('adminCmdMenu'); if (m) m.remove();
 }
+
+// ============================================
+// DEMORAS — chats esperando respuesta +100s
+// ============================================
+let _demorasTimer = null;
+function _demorasActive() { const s = document.getElementById('demorasSection'); return s && s.classList.contains('active'); }
+async function loadDemoras() {
+    if (_demorasTimer) { clearInterval(_demorasTimer); _demorasTimer = null; }
+    await refreshDemoras();
+    _demorasTimer = setInterval(() => {
+        if (!_demorasActive()) { clearInterval(_demorasTimer); _demorasTimer = null; return; }
+        refreshDemoras();
+    }, 15000);
+}
+async function refreshDemoras() {
+    const box = document.getElementById('demorasList');
+    const sum = document.getElementById('demorasSummary');
+    try {
+        const r = await authFetch('/api/admin/chat-delays');
+        const d = await r.json();
+        const list = (d && d.delays) || [];
+        updateDemorasBadge(list.length);
+        if (sum) {
+            sum.innerHTML = list.length
+                ? '<div style="background:rgba(255,170,102,0.10);border:1px solid rgba(255,170,102,0.45);border-radius:10px;padding:11px 14px;color:#ffd0a0;font-weight:800;font-size:13px;">⚠️ ' + list.length + ' chat(s) demorado(s) +' + (d.thresholdSec || 100) + 's' + (list.length >= 5 ? ' — ¡hay MUCHAS demoras!' : '') + '</div>'
+                : '<div style="background:rgba(102,255,102,0.08);border:1px solid rgba(102,255,102,0.35);border-radius:10px;padding:11px 14px;color:#aaffaa;font-weight:700;font-size:13px;">✅ Sin demoras. Todo respondido al día.</div>';
+        }
+        if (!box) return;
+        if (!list.length) { box.innerHTML = ''; return; }
+        let html = '<div style="display:flex;flex-direction:column;gap:8px;max-width:680px;">';
+        for (const it of list) {
+            const mins = Math.floor(it.waitSeconds / 60), secs = it.waitSeconds % 60;
+            const wait = mins > 0 ? (mins + 'm ' + secs + 's') : (it.waitSeconds + 's');
+            const sev = it.waitSeconds >= 300 ? '#ff5555' : '#ffaa66';
+            html += '<div onclick="goToDemoraChat(\'' + escapeJsArg(it.userId) + '\')" style="cursor:pointer;background:rgba(0,0,0,0.25);border:1px solid ' + sev + '55;border-left:4px solid ' + sev + ';border-radius:10px;padding:11px 13px;display:flex;align-items:center;gap:12px;">';
+            html += '<div style="flex:1;min-width:0;"><div style="color:#fff;font-weight:800;font-size:13.5px;">' + escapeHtml(it.username) + '</div><div style="color:#9aa;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(it.lastMessage || '') + '</div></div>';
+            html += '<div style="text-align:right;flex-shrink:0;"><div style="color:' + sev + ';font-weight:900;font-size:15px;">' + wait + '</div><div style="color:#778;font-size:9.5px;">esperando</div></div>';
+            html += '</div>';
+        }
+        html += '</div>';
+        box.innerHTML = html;
+    } catch (_) { if (box) box.innerHTML = '<div class="empty-state" style="padding:18px;">Error al cargar.</div>'; }
+}
+function updateDemorasBadge(n) {
+    const b = document.getElementById('demorasNavBadge');
+    if (!b) return;
+    if (n > 0) { b.textContent = n > 99 ? '99+' : String(n); b.style.display = 'inline-block'; }
+    else b.style.display = 'none';
+}
+function goToDemoraChat(userId) {
+    try { showSection('chat'); } catch (_) {}
+    setTimeout(function () { try { openAdminChat(userId); } catch (_) {} }, 300);
+}
+
+// ============================================
+// ACCIONES DEL CHAT ADMIN: cerrar / reabrir / derivar a pagos
+// ============================================
+async function _adminChatAction(path, body, okMsg) {
+    const userId = _adminChat && _adminChat.activeUserId;
+    if (!userId) { alert('Abrí una conversación primero.'); return; }
+    try {
+        const opts = body ? { method: 'POST', body: JSON.stringify(body) } : { method: 'POST' };
+        const r = await authFetch('/api/admin/chats/' + encodeURIComponent(userId) + path, opts);
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) { try { refreshAdminConversations(); } catch (_) {} alert(okMsg || d.message || 'Listo'); }
+        else alert(d.error || 'No se pudo');
+    } catch (_) { alert('Error de conexión'); }
+}
+function adminChatClose() { _adminChatAction('/close', null, 'Chat cerrado ✓'); }
+function adminChatReopen() { _adminChatAction('/reopen', null, 'Chat reabierto ↻'); }
+function adminChatToPagos() { if (!confirm('¿Derivar este chat a PAGOS?')) return; _adminChatAction('/category', { category: 'pagos' }, 'Derivado a Pagos 💸'); }
 
 // ============================================
 // UI NUEVO POR EQUIPO (feature flag) — seleccionar equipos
