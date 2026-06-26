@@ -6638,8 +6638,6 @@
            al menú deslizante por JS (menuDrawer). */
         #chatScreen .refunds-welcome     { order: -20 !important; }
         #chatScreen .header              { order: -19 !important; margin-top: 0 !important; }
-        /* Canal Telegram/WhatsApp arriba del chat (en el home). */
-        #chatScreen #userCommunityBox    { order: -18 !important; }
         /* Chat grande PERO acotado para que el input NUNCA quede cortado en
            ningún teléfono (Android/iPhone). Usamos dvh (viewport real). */
         #chatScreen .support-chat-inline { order: -17 !important; display: flex !important; overflow: visible !important; margin-bottom: 8px !important; }
@@ -6823,7 +6821,7 @@
             // Reseñas: el resumen/promedio (reviewMiniSummary) y el toggle quedan
             // en el HOME; el feed se ve MAXIMIZADO. El formulario va al menú.
             const moveIds = [
-                'userLineVigenteBox', 'userBalanceCard',
+                'userLineVigenteBox', 'userCommunityBox', 'userBalanceCard',
                 'giveawayCard', 'welcomeBonusCard', 'redeemCodeHomeCard',
                 'telegramQuickJoinBtn', 'rouletteHomeCard', 'rouletteRecentWinnersCard',
                 'backupPhoneCard', 'reviewFormCard', 'quinielaBanner', 'notifCheckCard'
