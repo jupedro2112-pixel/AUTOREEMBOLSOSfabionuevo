@@ -5273,6 +5273,60 @@ async function getRealMovementsTotals(username, period) {
   }
 }
 
+// ============================================================================
+// NIVELES tipo Stake — según lo CARGADO en el MES (se reinicia cada mes).
+// El nivel define los % de reembolso diario/semanal/mensual.
+//   N1 hasta $50k     → 5 / 3 / 2
+//   N2 $50k–$100k     → 6 / 4 / 3
+//   N3 $100k–$200k    → 7 / 5 / 3
+//   N4 $200k–$1M      → 8 / 5 / 4
+//   N5 +$1M           → 10 / 4 / 4
+// Tramos: límite inferior inclusive, superior exclusivo.
+// ============================================================================
+const REFUND_LEVELS = [
+  { level: 1, min: 0,       max: 50000,    daily: 0.05, weekly: 0.03, monthly: 0.02 },
+  { level: 2, min: 50000,   max: 100000,   daily: 0.06, weekly: 0.04, monthly: 0.03 },
+  { level: 3, min: 100000,  max: 200000,   daily: 0.07, weekly: 0.05, monthly: 0.03 },
+  { level: 4, min: 200000,  max: 1000000,  daily: 0.08, weekly: 0.05, monthly: 0.04 },
+  { level: 5, min: 1000000, max: Infinity, daily: 0.10, weekly: 0.04, monthly: 0.04 }
+];
+
+function _refundLevelFor(monthlyDeposits) {
+  const d = Math.max(0, Number(monthlyDeposits) || 0);
+  for (const lv of REFUND_LEVELS) {
+    if (d >= lv.min && d < lv.max) return lv;
+  }
+  return REFUND_LEVELS[REFUND_LEVELS.length - 1];
+}
+
+// Info para la UI del menú: nivel actual, % vigentes y cuánto falta (en plata
+// y en %) para subir al siguiente nivel. resetsMonthly avisa que se reinicia.
+function _refundLevelInfo(monthlyDeposits) {
+  const d = Math.max(0, Number(monthlyDeposits) || 0);
+  const lv = _refundLevelFor(d);
+  const next = REFUND_LEVELS.find(x => x.level === lv.level + 1) || null;
+  let remainingToNext = 0, pctToNext = 100;
+  if (next) {
+    remainingToNext = Math.max(0, next.min - d);
+    const span = next.min - lv.min;
+    pctToNext = span > 0 ? Math.min(100, Math.max(0, Math.round(((d - lv.min) / span) * 100))) : 0;
+  }
+  return {
+    level: lv.level,
+    monthlyDeposits: d,
+    dailyPct: Math.round(lv.daily * 100),
+    weeklyPct: Math.round(lv.weekly * 100),
+    monthlyPct: Math.round(lv.monthly * 100),
+    rates: { daily: lv.daily, weekly: lv.weekly, monthly: lv.monthly },
+    isMax: !next,
+    nextLevel: next ? next.level : null,
+    nextLevelAt: next ? next.min : null,
+    remainingToNext,
+    pctToNext,
+    resetsMonthly: true
+  };
+}
+
 app.get('/api/refunds/status', authMiddleware, async (req, res) => {
   try {
     const userId = req.user.userId;
@@ -5318,9 +5372,12 @@ app.get('/api/refunds/status', authMiddleware, async (req, res) => {
     logger.info(`[REFUND] status — usuario: ${username} weekly depositos:${weeklyDeposits} retiros:${weeklyWithdrawals} netLoss:${weeklyNetLoss}`);
     logger.info(`[REFUND] status — usuario: ${username} monthly depositos:${monthlyDeposits} retiros:${monthlyWithdrawals} netLoss:${monthlyNetLoss}`);
 
-    const dailyPotential = Math.round(dailyNetLoss * 0.08);
-    const weeklyPotential = Math.round(weeklyNetLoss * 0.05);
-    const monthlyPotential = Math.round(monthlyNetLoss * 0.03);
+    // Nivel del cliente según lo cargado en el MES → define los % vigentes.
+    const levelInfo = _refundLevelInfo(monthlyDeposits);
+
+    const dailyPotential = Math.round(dailyNetLoss * levelInfo.rates.daily);
+    const weeklyPotential = Math.round(weeklyNetLoss * levelInfo.rates.weekly);
+    const monthlyPotential = Math.round(monthlyNetLoss * levelInfo.rates.monthly);
 
     res.json({
       user: {
@@ -5328,6 +5385,7 @@ app.get('/api/refunds/status', authMiddleware, async (req, res) => {
         currentBalance,
         jugayganaLinked: !!userInfo
       },
+      level: levelInfo,
       daily: {
         ...dailyStatus,
         potentialAmount: dailyPotential,
@@ -5335,7 +5393,7 @@ app.get('/api/refunds/status', authMiddleware, async (req, res) => {
         deposits: dailyDeposits,
         withdrawals: dailyWithdrawals,
         source: dailyMov.source,
-        percentage: 8,
+        percentage: levelInfo.dailyPct,
         period: yesterdayRange.dateStr
       },
       weekly: {
@@ -5345,7 +5403,7 @@ app.get('/api/refunds/status', authMiddleware, async (req, res) => {
         deposits: weeklyDeposits,
         withdrawals: weeklyWithdrawals,
         source: weeklyMov.source,
-        percentage: 5,
+        percentage: levelInfo.weeklyPct,
         period: `${lastWeekRange.fromDateStr} a ${lastWeekRange.toDateStr}`
       },
       monthly: {
@@ -5355,7 +5413,7 @@ app.get('/api/refunds/status', authMiddleware, async (req, res) => {
         deposits: monthlyDeposits,
         withdrawals: monthlyWithdrawals,
         source: monthlyMov.source,
-        percentage: 3,
+        percentage: levelInfo.monthlyPct,
         period: `${lastMonthRange.fromDateStr} a ${lastMonthRange.toDateStr}`
       }
     });
@@ -5425,10 +5483,12 @@ app.post('/api/refunds/claim/daily', authMiddleware, async (req, res) => {
         });
       }
 
-      // Calcular monto del reembolso (8% para daily)
-      const refundAmount = Math.round(netLoss * 0.08);
+      // Nivel del cliente (según lo cargado en el mes) → define el % diario.
+      const lvMovD = await getRealMovementsTotals(username, 'monthly');
+      const lvD = _refundLevelFor(lvMovD.deposits);
+      const refundAmount = Math.round(netLoss * lvD.daily);
 
-      logger.info('[REFUND] daily — calculado para', username, 'netLoss:', netLoss, 'refund:', refundAmount);
+      logger.info('[REFUND] daily — calculado para', username, 'nivel:', lvD.level, 'rate:', lvD.daily, 'netLoss:', netLoss, 'refund:', refundAmount);
 
       // Pre-insertar RefundClaim con periodKey ANTES del credit. Los indices
       // unique { userId, type, periodKey } y { username, type, periodKey }
@@ -5460,7 +5520,7 @@ app.post('/api/refunds/claim/daily', authMiddleware, async (req, res) => {
           type: 'daily',
           amount: refundAmount,
           netAmount: netLoss,
-          percentage: 8,
+          percentage: Math.round(lvD.daily * 100),
           period: dateStr,
           periodKey,
           claimedAt: new Date()
@@ -5528,7 +5588,7 @@ app.post('/api/refunds/claim/daily', authMiddleware, async (req, res) => {
         success: true,
         message: `¡Reembolso diario de $${refundAmount} acreditado!`,
         amount: refundAmount,
-        percentage: 8,
+        percentage: Math.round(lvD.daily * 100),
         netAmount: netLoss,
         nextClaim: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
       });
@@ -5602,10 +5662,12 @@ app.post('/api/refunds/claim/weekly', authMiddleware, async (req, res) => {
         });
       }
 
-      // Calcular monto del reembolso (5% para weekly)
-      const refundAmount = Math.round(netLoss * 0.05);
+      // Nivel del cliente (según lo cargado en el mes) → define el % semanal.
+      const lvMovW = await getRealMovementsTotals(username, 'monthly');
+      const lvW = _refundLevelFor(lvMovW.deposits);
+      const refundAmount = Math.round(netLoss * lvW.weekly);
 
-      logger.info('[REFUND] weekly — calculado para', username, 'netLoss:', netLoss, 'refund:', refundAmount);
+      logger.info('[REFUND] weekly — calculado para', username, 'nivel:', lvW.level, 'rate:', lvW.weekly, 'netLoss:', netLoss, 'refund:', refundAmount);
 
       // Pre-insertar RefundClaim con periodKey ANTES del credit (ver comentario
       // en daily para el racional). Pre-check por userId O username + insert
@@ -5633,7 +5695,7 @@ app.post('/api/refunds/claim/weekly', authMiddleware, async (req, res) => {
           type: 'weekly',
           amount: refundAmount,
           netAmount: netLoss,
-          percentage: 5,
+          percentage: Math.round(lvW.weekly * 100),
           period: `${fromDateStr} a ${toDateStr}`,
           periodKey,
           claimedAt: new Date()
@@ -5700,7 +5762,7 @@ app.post('/api/refunds/claim/weekly', authMiddleware, async (req, res) => {
         success: true,
         message: `¡Reembolso semanal de $${refundAmount} acreditado!`,
         amount: refundAmount,
-        percentage: 5,
+        percentage: Math.round(lvW.weekly * 100),
         netAmount: netLoss,
         nextClaim: status.nextClaim
       });
@@ -5815,8 +5877,9 @@ app.post('/api/refunds/claim/monthly', authMiddleware, async (req, res) => {
         });
       }
 
-      // Calcular monto del reembolso (3% para monthly)
-      const refundAmount = Math.round(netLoss * 0.03);
+      // Nivel del cliente (lo cargado en el mes = totalDeposits) → % mensual.
+      const lvM = _refundLevelFor(totalDeposits);
+      const refundAmount = Math.round(netLoss * lvM.monthly);
 
       logger.info('[REFUND] monthly — calculado para', username, 'netLoss:', netLoss, 'refund:', refundAmount);
 
@@ -5846,7 +5909,7 @@ app.post('/api/refunds/claim/monthly', authMiddleware, async (req, res) => {
           type: 'monthly',
           amount: refundAmount,
           netAmount: netLoss,
-          percentage: 3,
+          percentage: Math.round(lvM.monthly * 100),
           period: `${fromDateStr} a ${toDateStr}`,
           periodKey,
           claimedAt: new Date()
@@ -5913,7 +5976,7 @@ app.post('/api/refunds/claim/monthly', authMiddleware, async (req, res) => {
         success: true,
         message: `¡Reembolso mensual de $${refundAmount} acreditado!`,
         amount: refundAmount,
-        percentage: 3,
+        percentage: Math.round(lvM.monthly * 100),
         netAmount: netLoss,
         nextClaim: status.nextClaim
       });
