@@ -651,9 +651,7 @@ app.use(compression({
   }
 }));
 app.use(securityHeaders);
-if (!process.env.ALLOWED_ORIGINS && process.env.NODE_ENV === 'production') {
-  logger.warn('⚠️ SEGURIDAD: ALLOWED_ORIGINS no configurado en producción. CORS rechazará orígenes cruzados.');
-}
+// (la advertencia de ALLOWED_ORIGINS se emite en el arranque, después de cargar SSM)
 app.use(sameOriginAllowMiddleware);
 app.use(cors({
   origin: corsOriginFn,
@@ -35459,24 +35457,18 @@ function escapeCsvField(value) {
   return '"' + str.replace(/"/g, '""') + '"';
 }
 
-const DB_PASSWORD = process.env.DB_PASSWORD;
-if (!DB_PASSWORD) {
-  if (process.env.NODE_ENV === 'production') {
-    console.error('⛔ FATAL: DB_PASSWORD no configurado en producción.');
-    process.exit(1);
-  }
-  logger.error('⛔ SEGURIDAD: DB_PASSWORD no configurado. Las rutas de base de datos no funcionarán sin esta variable.');
-}
-
-// Middleware para verificar contraseña de base de datos
+// DB_PASSWORD se valida en el arranque (después de cargar SSM); acá se lee
+// dinámicamente porque en EB las vars llegan vía Parameter Store, no al cargar
+// este módulo.
 function dbPasswordMiddleware(req, res, next) {
+  const DB_PASSWORD = process.env.DB_PASSWORD;
   if (!DB_PASSWORD) {
     return res.status(503).json({ error: 'Servicio de base de datos temporalmente no disponible.' });
   }
   // Accept dbPassword from body only — never from query string to avoid it
   // appearing in server logs, referrer headers and browser history.
   const { dbPassword } = req.body || {};
-  
+
   if (!safeCompare(dbPassword, DB_PASSWORD)) {
     return res.status(401).json({ error: 'Contraseña incorrecta' });
   }
@@ -37832,6 +37824,15 @@ if (process.env.VERCEL) {
     if (!JWT_SECRET) {
       console.error('⛔ FATAL: JWT_SECRET no configurado. El servidor no puede arrancar.');
       process.exit(1);
+    }
+
+    if (!process.env.DB_PASSWORD && process.env.NODE_ENV === 'production') {
+      console.error('⛔ FATAL: DB_PASSWORD no configurado en producción.');
+      process.exit(1);
+    }
+
+    if (!process.env.ALLOWED_ORIGINS && process.env.NODE_ENV === 'production') {
+      logger.warn('⚠️ SEGURIDAD: ALLOWED_ORIGINS no configurado en producción. CORS rechazará orígenes cruzados.');
     }
 
     await initializeData();
